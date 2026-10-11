@@ -152,18 +152,11 @@ function Dashboard() {
     }
   };
 
-  // --- FUNÇÕES DE REVISÃO E EDIÇÃO (NOVAS) ---
+  // --- FUNÇÕES DE REVISÃO E EDIÇÃO ---
   const lidarComEdicaoQuestao = (indexQuestao, campo, valor, letraOpcao = null) => {
     const novasQuestoes = [...questoesExtraidas];
-    
-    if (letraOpcao) {
-      // Se for edição de uma alternativa específica
-      novasQuestoes[indexQuestao].opcoes[letraOpcao] = valor;
-    } else {
-      // Se for edição do enunciado ou resposta correta
-      novasQuestoes[indexQuestao][campo] = valor;
-    }
-    
+    if (letraOpcao) novasQuestoes[indexQuestao].opcoes[letraOpcao] = valor;
+    else novasQuestoes[indexQuestao][campo] = valor;
     setQuestoesExtraidas(novasQuestoes);
   };
 
@@ -172,8 +165,38 @@ function Dashboard() {
     setQuestoesExtraidas(novasQuestoes);
   };
 
+  const adicionarQuestaoEmBranco = (indexAtual) => {
+    const novasQuestoes = [...questoesExtraidas];
+    novasQuestoes.splice(indexAtual + 1, 0, {
+      enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A'
+    });
+    setQuestoesExtraidas(novasQuestoes);
+  };
+
+  // NOVA FUNÇÃO: Salva uma única questão e a remove da lista de revisão
+  const salvarQuestaoIndividual = async (indexQuestao, questao) => {
+    try {
+      await addDoc(collection(db, "questoes"), {
+        enunciado: questao.enunciado,
+        opcoes: questao.opcoes,
+        respostaCorreta: questao.respostaCorreta || 'A', 
+        professorId: usuario.uid,
+        dataCriacao: new Date(),
+        origem: `ia_${modeloSelecionado}_individual`
+      });
+      
+      // Remove a questão da lista após salvar com sucesso
+      removerQuestaoExtraida(indexQuestao);
+      alert("✅ Questão salva no banco com sucesso!");
+    } catch (erro) {
+      console.error(erro);
+      alert("❌ Erro ao salvar esta questão.");
+    }
+  };
+
+  // Mantemos o salvar lote caso o usuário queira salvar as que sobraram de uma vez
   const salvarLoteNoBanco = async () => {
-    setStatusIA('Salvando lote no banco de dados...');
+    setStatusIA('Salvando as questões restantes...');
     try {
       for (const q of questoesExtraidas) {
         await addDoc(collection(db, "questoes"), {
@@ -182,10 +205,10 @@ function Dashboard() {
           respostaCorreta: q.respostaCorreta || 'A', 
           professorId: usuario.uid,
           dataCriacao: new Date(),
-          origem: `ia_${modeloSelecionado}`
+          origem: `ia_${modeloSelecionado}_lote`
         });
       }
-      setStatusIA('✅ Todas as questões foram salvas com sucesso!');
+      setStatusIA('✅ Todas as questões restantes foram salvas!');
       setQuestoesExtraidas([]); 
       setArquivoPdf(null);
     } catch (erro) {
@@ -260,17 +283,25 @@ function Dashboard() {
           {questoesExtraidas.length > 0 && (
             <div style={{ marginTop: '30px', backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ccc' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2>📝 Revisão e Edição ({questoesExtraidas.length} questões)</h2>
+                <h2>📝 Revisão e Edição (Faltam: {questoesExtraidas.length})</h2>
                 <button onClick={() => setQuestoesExtraidas([])} style={{ padding: '8px 16px', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar Tudo</button>
               </div>
-              <p style={{ fontSize: '14px', color: '#555' }}>Edite os textos diretamente nas caixas abaixo antes de salvar no banco.</p>
+              <p style={{ fontSize: '14px', color: '#555' }}>Edite e salve cada questão individualmente. A questão sumirá da lista após salva.</p>
               
               {questoesExtraidas.map((q, indexQuestao) => (
                 <div key={indexQuestao} style={{ border: '1px solid #eee', padding: '15px', marginBottom: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
                   
+                  {/* CABEÇALHO */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                     <strong>Questão {indexQuestao + 1}</strong>
-                    <button onClick={() => removerQuestaoExtraida(indexQuestao)} style={{ padding: '4px 8px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Excluir esta questão</button>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button onClick={() => adicionarQuestaoEmBranco(indexQuestao)} style={{ padding: '4px 10px', backgroundColor: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
+                        + Linha em branco
+                      </button>
+                      <button onClick={() => removerQuestaoExtraida(indexQuestao)} style={{ padding: '4px 10px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
+                        Excluir
+                      </button>
+                    </div>
                   </div>
 
                   <textarea 
@@ -293,17 +324,29 @@ function Dashboard() {
                     ))}
                   </div>
 
-                  <div style={{ marginTop: '15px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <strong style={{ fontSize: '14px' }}>Resposta Correta:</strong>
-                    <select 
-                      value={q.respostaCorreta} 
-                      onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', e.target.value)}
-                      style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc' }}
+                  <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <strong style={{ fontSize: '14px' }}>Resposta Correta:</strong>
+                      <select 
+                        value={q.respostaCorreta} 
+                        onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', e.target.value)}
+                        style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc' }}
+                      >
+                        {Object.keys(q.opcoes).map((letra) => (
+                          <option key={letra} value={letra}>{letra}</option>
+                        ))}
+                      </select>
+                    </div>
+                    
+                    {/* NOVO BOTÃO DE SALVAR INDIVIDUAL */}
+                    <button 
+                      onClick={() => salvarQuestaoIndividual(indexQuestao, q)} 
+                      style={{ padding: '10px 20px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}
                     >
-                      {Object.keys(q.opcoes).map((letra) => (
-                        <option key={letra} value={letra}>{letra}</option>
-                      ))}
-                    </select>
+                      💾 Enviar ao Banco de Dados
+                    </button>
+                    
                   </div>
                 </div>
               ))}
@@ -312,7 +355,7 @@ function Dashboard() {
                 onClick={salvarLoteNoBanco} 
                 style={{ padding: '15px', width: '100%', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', marginTop: '10px' }}
               >
-                💾 Confirmar e Salvar {questoesExtraidas.length} Questões
+                💾 Salvar Todas as Restantes de Uma Vez
               </button>
             </div>
           )}
