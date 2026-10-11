@@ -5,9 +5,8 @@ import { collection, addDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { GoogleGenAI } from '@google/genai';
 
-// 1. Importando o Editor de Texto Rico e seu visual (CSS)
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
+import ReactQuill from 'react-quill-new';
+import 'react-quill-new/dist/quill.snow.css'; 
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
@@ -29,6 +28,10 @@ function Dashboard() {
   const [modelosDisponiveis, setModelosDisponiveis] = useState([]);
   const [modeloSelecionado, setModeloSelecionado] = useState('');
   const [carregandoModelos, setCarregandoModelos] = useState(false);
+
+  // NOVOS ESTADOS: Gerenciamento da Avaliação
+  const [nomeAvaliacao, setNomeAvaliacao] = useState('');
+  const [avaliacaoIdAtual, setAvaliacaoIdAtual] = useState(null);
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -87,7 +90,7 @@ function Dashboard() {
 
     try {
       await addDoc(collection(db, "questoes"), {
-        enunciado, // Agora o enunciado salva HTML com as imagens embutidas!
+        enunciado, 
         opcoes: opcoesObjeto, 
         respostaCorreta: String.fromCharCode(65 + Number(indiceCorreta)),
         professorId: usuario.uid, 
@@ -101,11 +104,16 @@ function Dashboard() {
     }
   };
 
-  // --- FUNÇÕES DA IA ---
+  // --- FUNÇÕES DA IA E PDF ---
   const lidarComUploadPdf = (e) => {
     const arquivo = e.target.files[0];
     if (arquivo) {
       setArquivoPdf(arquivo);
+      // Pega o nome do arquivo, tira o ".pdf" e já joga no campo Nome da Avaliação
+      const nomeSemExtensao = arquivo.name.replace(/\.[^/.]+$/, "");
+      setNomeAvaliacao(nomeSemExtensao);
+      setAvaliacaoIdAtual(null); // Reseta a avaliação caso esteja subindo um novo PDF
+      
       setStatusIA(`Arquivo "${arquivo.name}" pronto para envio.`);
     }
   };
@@ -127,7 +135,6 @@ function Dashboard() {
     try {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
 
-      // PROMPT ATUALIZADO: Pede para a IA marcar o exato local da imagem
       const response = await ai.models.generateContent({
         model: modeloSelecionado, 
         contents: [
@@ -162,6 +169,28 @@ function Dashboard() {
     }
   };
 
+  // --- NOVA FUNÇÃO: Criar Avaliação no Banco ---
+  const criarAvaliacao = async () => {
+    if (!nomeAvaliacao.trim()) {
+      alert("Por favor, digite um nome para a avaliação.");
+      return;
+    }
+    try {
+      // Cria a "pasta" da avaliação no banco
+      const docRef = await addDoc(collection(db, "avaliacoes"), {
+        nome: nomeAvaliacao,
+        professorId: usuario.uid,
+        dataCriacao: new Date()
+      });
+      // Guarda o ID dessa avaliação para usar nas questões
+      setAvaliacaoIdAtual(docRef.id);
+      alert("✅ Avaliação registrada! Agora você pode salvar as questões nela.");
+    } catch (erro) {
+      console.error(erro);
+      alert("Erro ao criar a avaliação.");
+    }
+  };
+
   // --- FUNÇÕES DE REVISÃO E EDIÇÃO ---
   const lidarComEdicaoQuestao = (indexQuestao, campo, valor, letraOpcao = null) => {
     const novasQuestoes = [...questoesExtraidas];
@@ -184,17 +213,24 @@ function Dashboard() {
   };
 
   const salvarQuestaoIndividual = async (indexQuestao, questao) => {
+    // TRAVA DE SEGURANÇA: Obriga a criar a avaliação antes
+    if (!avaliacaoIdAtual) {
+      alert("⚠️ Atenção: Por favor, salve o Nome da Avaliação (no topo da lista) antes de salvar as questões!");
+      return;
+    }
+
     try {
       await addDoc(collection(db, "questoes"), {
         enunciado: questao.enunciado,
         opcoes: questao.opcoes,
         respostaCorreta: questao.respostaCorreta || 'A',
+        avaliacaoId: avaliacaoIdAtual, // <-- Vínculo com a Avaliação
+        avaliacaoNome: nomeAvaliacao,  // <-- Salvamos o nome junto para facilitar nas buscas depois
         professorId: usuario.uid,
         dataCriacao: new Date(),
         origem: `ia_${modeloSelecionado}_individual`
       });
       removerQuestaoExtraida(indexQuestao);
-      alert("✅ Questão salva no banco com sucesso!");
     } catch (erro) {
       console.error(erro);
       alert("❌ Erro ao salvar esta questão.");
@@ -202,6 +238,11 @@ function Dashboard() {
   };
 
   const salvarLoteNoBanco = async () => {
+    if (!avaliacaoIdAtual) {
+      alert("⚠️ Atenção: Salve o Nome da Avaliação primeiro!");
+      return;
+    }
+
     setStatusIA('Salvando as questões restantes...');
     try {
       for (const q of questoesExtraidas) {
@@ -209,6 +250,8 @@ function Dashboard() {
           enunciado: q.enunciado,
           opcoes: q.opcoes,
           respostaCorreta: q.respostaCorreta || 'A', 
+          avaliacaoId: avaliacaoIdAtual, // <-- Vínculo
+          avaliacaoNome: nomeAvaliacao,
           professorId: usuario.uid,
           dataCriacao: new Date(),
           origem: `ia_${modeloSelecionado}_lote`
@@ -221,6 +264,11 @@ function Dashboard() {
       console.error(erro);
       setStatusIA('Erro ao salvar no banco.');
     }
+  };
+
+  const limparTudo = () => {
+    setQuestoesExtraidas([]);
+    setAvaliacaoIdAtual(null);
   };
 
   return (
@@ -264,17 +312,9 @@ function Dashboard() {
             <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px', border: '1px solid #ddd' }}>
               <h2>✍️ Inserção Manual</h2>
               <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
-                
-                {/* 2. Substituímos o textarea padrão pelo ReactQuill */}
                 <div style={{ backgroundColor: 'white' }}>
-                  <ReactQuill 
-                    theme="snow" 
-                    value={enunciado} 
-                    onChange={setEnunciado} 
-                    placeholder="Enunciado (Dica: cole imagens direto aqui com Ctrl+V)"
-                  />
+                  <ReactQuill theme="snow" value={enunciado} onChange={setEnunciado} placeholder="Enunciado (Cole imagens aqui com Ctrl+V)" />
                 </div>
-                
                 {opcoes.map((opcaoTexto, index) => {
                   const letra = String.fromCharCode(65 + index);
                   return (
@@ -298,16 +338,41 @@ function Dashboard() {
           {/* ÁREA DE REVISÃO EDITÁVEL */}
           {questoesExtraidas.length > 0 && (
             <div style={{ marginTop: '30px', backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ccc' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2>📝 Revisão e Edição (Faltam: {questoesExtraidas.length})</h2>
-                <button onClick={() => setQuestoesExtraidas([])} style={{ padding: '8px 16px', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar Tudo</button>
+              
+              {/* --- NOVO BLOCO: NOME DA AVALIAÇÃO --- */}
+              <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '15px', borderRadius: '8px', marginBottom: '20px' }}>
+                <h3 style={{ margin: '0 0 10px 0', color: '#166534' }}>📁 Vincular a uma Avaliação</h3>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <input 
+                    type="text" 
+                    value={nomeAvaliacao} 
+                    onChange={(e) => setNomeAvaliacao(e.target.value)} 
+                    placeholder="Ex: Avaliação de Funções - 1º Bimestre"
+                    disabled={avaliacaoIdAtual !== null} // Desabilita o input se já salvou
+                    style={{ flex: 1, padding: '10px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '16px' }}
+                  />
+                  {avaliacaoIdAtual ? (
+                    <button disabled style={{ padding: '10px 20px', backgroundColor: '#22c55e', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}>
+                      ✅ Vinculado
+                    </button>
+                  ) : (
+                    <button onClick={criarAvaliacao} style={{ padding: '10px 20px', backgroundColor: '#16a34a', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                      💾 Salvar Nome
+                    </button>
+                  )}
+                </div>
+                {!avaliacaoIdAtual && <p style={{ margin: '5px 0 0 0', fontSize: '13px', color: '#d97706' }}>⚠️ Salve o nome da avaliação antes de começar a enviar as questões para o banco.</p>}
               </div>
-              <p style={{ fontSize: '14px', color: '#555' }}>Edite e salve. (Dica: Selecione o texto "[COLE A IMAGEM AQUI]" e aperte Ctrl+V para substituir pela imagem).</p>
+              {/* ----------------------------------- */}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+                <h2 style={{ margin: 0 }}>📝 Revisão e Edição (Faltam: {questoesExtraidas.length})</h2>
+                <button onClick={limparTudo} style={{ padding: '8px 16px', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar Tudo</button>
+              </div>
               
               {questoesExtraidas.map((q, indexQuestao) => (
                 <div key={indexQuestao} style={{ border: '2px solid', borderColor: q.temImagem ? '#f59e0b' : '#eee', padding: '15px', marginBottom: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
                   
-                  {/* CABEÇALHO */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                     <strong>Questão {indexQuestao + 1}</strong>
                     <div style={{ display: 'flex', gap: '8px' }}>
@@ -320,33 +385,21 @@ function Dashboard() {
                     </div>
                   </div>
 
-                  {/* ALERTA DA IA */}
                   {q.temImagem && (
                     <div style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '8px', borderRadius: '4px', marginBottom: '10px', fontSize: '14px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span>⚠️</span> A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" pela imagem (Ctrl+V) no quadro abaixo.
                     </div>
                   )}
 
-                  {/* 3. Substituímos o textarea da IA pelo ReactQuill */}
                   <div style={{ backgroundColor: 'white', marginBottom: '15px' }}>
-                    <ReactQuill 
-                      theme="snow" 
-                      value={q.enunciado} 
-                      onChange={(conteudo) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', conteudo)}
-                    />
+                    <ReactQuill theme="snow" value={q.enunciado} onChange={(conteudo) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', conteudo)} />
                   </div>
                   
-                  {/* OPÇÕES */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {Object.entries(q.opcoes).map(([letra, texto]) => (
                       <div key={letra} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                         <span style={{ fontWeight: 'bold', width: '20px' }}>{letra})</span>
-                        <input 
-                          type="text" 
-                          value={texto} 
-                          onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'opcoes', e.target.value, letra)}
-                          style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }}
-                        />
+                        <input type="text" value={texto} onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'opcoes', e.target.value, letra)} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
                       </div>
                     ))}
                   </div>
@@ -354,14 +407,8 @@ function Dashboard() {
                   <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <strong style={{ fontSize: '14px' }}>Resposta Correta:</strong>
-                      <select 
-                        value={q.respostaCorreta} 
-                        onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', e.target.value)}
-                        style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc' }}
-                      >
-                        {Object.keys(q.opcoes).map((letra) => (
-                          <option key={letra} value={letra}>{letra}</option>
-                        ))}
+                      <select value={q.respostaCorreta} onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', e.target.value)} style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc' }}>
+                        {Object.keys(q.opcoes).map((letra) => <option key={letra} value={letra}>{letra}</option>)}
                       </select>
                     </div>
                     
@@ -375,10 +422,7 @@ function Dashboard() {
                 </div>
               ))}
 
-              <button 
-                onClick={salvarLoteNoBanco} 
-                style={{ padding: '15px', width: '100%', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', marginTop: '10px' }}
-              >
+              <button onClick={salvarLoteNoBanco} style={{ padding: '15px', width: '100%', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', marginTop: '10px' }}>
                 💾 Salvar Todas as Restantes de Uma Vez
               </button>
             </div>
