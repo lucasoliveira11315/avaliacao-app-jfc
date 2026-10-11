@@ -22,7 +22,6 @@ function Dashboard() {
   const [statusIA, setStatusIA] = useState('');
   const [questoesExtraidas, setQuestoesExtraidas] = useState([]);
   
-  // NOVOS ESTADOS: Para a lista de modelos
   const [modelosDisponiveis, setModelosDisponiveis] = useState([]);
   const [modeloSelecionado, setModeloSelecionado] = useState('');
   const [carregandoModelos, setCarregandoModelos] = useState(false);
@@ -31,7 +30,7 @@ function Dashboard() {
     const cancelar = onAuthStateChanged(auth, (user) => {
       if (user) {
         setUsuario(user);
-        buscarModelosIA(); // Busca os modelos assim que o usuário loga
+        buscarModelosIA();
       } else {
         navigate('/');
       }
@@ -41,30 +40,19 @@ function Dashboard() {
 
   const lidarComLogout = async () => await signOut(auth);
 
-  // NOVA FUNÇÃO: Busca os modelos disponíveis na API
   const buscarModelosIA = async () => {
     setCarregandoModelos(true);
     try {
       const resposta = await ai.models.list();
       const lista = [];
-      
-      // Itera sobre a resposta da API para pegar os nomes dos modelos
       for await (const modelo of resposta) {
-        // Filtra para pegar apenas os modelos 'gemini' (ignora modelos de áudio antigos, etc)
-        // O nome vem no formato 'models/gemini-...', nós limpamos para ficar só 'gemini-...'
         const nomeLimpo = modelo.name.replace('models/', '');
-        if (nomeLimpo.includes('gemini')) {
-          lista.push(nomeLimpo);
-        }
+        if (nomeLimpo.includes('gemini')) lista.push(nomeLimpo);
       }
-      
       setModelosDisponiveis(lista);
-      // Seleciona o primeiro da lista por padrão, se houver
-      if (lista.length > 0) {
-        setModeloSelecionado(lista[0]);
-      }
+      if (lista.length > 0) setModeloSelecionado(lista[0]);
     } catch (erro) {
-      console.error("Erro ao buscar modelos:", erro);
+      console.error(erro);
       setStatusIA("Não foi possível carregar a lista de modelos.");
     } finally {
       setCarregandoModelos(false);
@@ -132,15 +120,12 @@ function Dashboard() {
     try {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
 
-      // Usamos o modelo que o usuário selecionou no dropdown
       const response = await ai.models.generateContent({
         model: modeloSelecionado, 
         contents: [
-          {
-            inlineData: { data: pdfBase64, mimeType: 'application/pdf' }
-          },
+          { inlineData: { data: pdfBase64, mimeType: 'application/pdf' } },
           `Você é um assistente especialista em provas. Leia este PDF e extraia todas as questões de múltipla escolha.
-           Retorne APENAS um array JSON, sem nenhuma marcação markdown (sem \`\`\`json).
+           Retorne APENAS um array JSON, sem nenhuma marcação markdown.
            O formato de CADA questão deve ser estritamente este:
            [
              {
@@ -150,25 +135,41 @@ function Dashboard() {
              }
            ]`
         ],
-        config: {
-          responseMimeType: "application/json", 
-        }
+        config: { responseMimeType: "application/json" }
       });
 
       const jsonRetornado = JSON.parse(response.text);
       setQuestoesExtraidas(jsonRetornado);
-      setStatusIA(`Sucesso! ${jsonRetornado.length} questões extraídas pelo ${modeloSelecionado}.`);
+      setStatusIA(`Sucesso! ${jsonRetornado.length} questões prontas para revisão.`);
 
     } catch (erro) {
       console.error("Erro na IA:", erro);
-      
-      // Tratamento especial para erro 503 (sobrecarga)
       if (erro.message && erro.message.includes('503')) {
-        setStatusIA(`O modelo ${modeloSelecionado} está sobrecarregado agora. Tente escolher outro modelo na lista acima.`);
+        setStatusIA(`O modelo ${modeloSelecionado} está sobrecarregado agora. Escolha outro modelo.`);
       } else {
         setStatusIA('Erro ao processar o arquivo. Tente outro modelo ou verifique o console.');
       }
     }
+  };
+
+  // --- FUNÇÕES DE REVISÃO E EDIÇÃO (NOVAS) ---
+  const lidarComEdicaoQuestao = (indexQuestao, campo, valor, letraOpcao = null) => {
+    const novasQuestoes = [...questoesExtraidas];
+    
+    if (letraOpcao) {
+      // Se for edição de uma alternativa específica
+      novasQuestoes[indexQuestao].opcoes[letraOpcao] = valor;
+    } else {
+      // Se for edição do enunciado ou resposta correta
+      novasQuestoes[indexQuestao][campo] = valor;
+    }
+    
+    setQuestoesExtraidas(novasQuestoes);
+  };
+
+  const removerQuestaoExtraida = (indexParaRemover) => {
+    const novasQuestoes = questoesExtraidas.filter((_, index) => index !== indexParaRemover);
+    setQuestoesExtraidas(novasQuestoes);
   };
 
   const salvarLoteNoBanco = async () => {
@@ -181,7 +182,7 @@ function Dashboard() {
           respostaCorreta: q.respostaCorreta || 'A', 
           professorId: usuario.uid,
           dataCriacao: new Date(),
-          origem: `ia_${modeloSelecionado}` // Salva qual modelo gerou a questão
+          origem: `ia_${modeloSelecionado}`
         });
       }
       setStatusIA('✅ Todas as questões foram salvas com sucesso!');
@@ -206,51 +207,35 @@ function Dashboard() {
           <hr style={{ margin: '20px 0' }}/>
 
           <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-            
+            {/* IA */}
             <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#eef2ff', padding: '20px', borderRadius: '8px', border: '1px solid #c7d2fe' }}>
               <h2>🤖 Importar Prova (PDF)</h2>
               <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                
-                {/* 1. Botão Procurar Arquivo */}
                 <input type="file" accept="application/pdf" onChange={lidarComUploadPdf} />
                 
-                {/* 2. Dropdown de Modelos */}
                 {carregandoModelos ? (
-                  <p style={{ fontSize: '14px', color: '#555' }}>🔄 Buscando modelos do Gemini...</p>
+                  <p style={{ fontSize: '14px', color: '#555' }}>🔄 Buscando modelos...</p>
                 ) : (
                   <div>
                     <label style={{ fontSize: '14px', fontWeight: 'bold' }}>Modelo da IA:</label>
-                    <select 
-                      value={modeloSelecionado} 
-                      onChange={(e) => setModeloSelecionado(e.target.value)}
-                      style={{ width: '100%', padding: '10px', marginTop: '5px', borderRadius: '4px', border: '1px solid #ccc' }}
-                    >
-                      {modelosDisponiveis.map(modelo => (
-                        <option key={modelo} value={modelo}>{modelo}</option>
-                      ))}
+                    <select value={modeloSelecionado} onChange={(e) => setModeloSelecionado(e.target.value)} style={{ width: '100%', padding: '10px', marginTop: '5px', borderRadius: '4px', border: '1px solid #ccc' }}>
+                      {modelosDisponiveis.map(modelo => <option key={modelo} value={modelo}>{modelo}</option>)}
                     </select>
                   </div>
                 )}
                 
-                {/* 3. Botão Extrair */}
-                <button 
-                  onClick={processarComIA} 
-                  disabled={!arquivoPdf || !modeloSelecionado || statusIA.includes('Aguarde')} 
-                  style={{ width: '100%', padding: '12px', backgroundColor: (!arquivoPdf || !modeloSelecionado) ? '#a5b4fc' : '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: (!arquivoPdf || !modeloSelecionado) ? 'not-allowed' : 'pointer', fontWeight: 'bold', marginTop: '5px' }}
-                >
-                  {statusIA.includes('Aguarde') ? 'Processando...' : 'Extrair com Inteligência Artificial'}
+                <button onClick={processarComIA} disabled={!arquivoPdf || !modeloSelecionado || statusIA.includes('Aguarde')} style={{ width: '100%', padding: '12px', backgroundColor: (!arquivoPdf || !modeloSelecionado) ? '#a5b4fc' : '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: (!arquivoPdf || !modeloSelecionado) ? 'not-allowed' : 'pointer', fontWeight: 'bold', marginTop: '5px' }}>
+                  {statusIA.includes('Aguarde') ? 'Processando...' : 'Extrair com IA'}
                 </button>
-                
                 {statusIA && <p style={{ fontSize: '14px', color: '#4f46e5', fontWeight: 'bold' }}>{statusIA}</p>}
               </div>
             </div>
 
-            {/* Inserção Manual minimizada visualmente */}
+            {/* MANUAL */}
             <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px', border: '1px solid #ddd' }}>
               <h2>✍️ Inserção Manual</h2>
               <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
                 <textarea required value={enunciado} onChange={(e) => setEnunciado(e.target.value)} rows="3" placeholder="Enunciado da pergunta..."></textarea>
-                
                 {opcoes.map((opcaoTexto, index) => {
                   const letra = String.fromCharCode(65 + index);
                   return (
@@ -271,26 +256,55 @@ function Dashboard() {
             </div>
           </div>
 
-          {/* ÁREA DE REVISÃO */}
+          {/* ÁREA DE REVISÃO EDITÁVEL */}
           {questoesExtraidas.length > 0 && (
             <div style={{ marginTop: '30px', backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ccc' }}>
-              <h2>📝 Revisão das Questões Extraídas</h2>
-              <p>O modelo <strong>{modeloSelecionado}</strong> encontrou <strong>{questoesExtraidas.length} questões</strong>:</p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2>📝 Revisão e Edição ({questoesExtraidas.length} questões)</h2>
+                <button onClick={() => setQuestoesExtraidas([])} style={{ padding: '8px 16px', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar Tudo</button>
+              </div>
+              <p style={{ fontSize: '14px', color: '#555' }}>Edite os textos diretamente nas caixas abaixo antes de salvar no banco.</p>
               
-              {questoesExtraidas.map((q, index) => (
-                <div key={index} style={{ borderBottom: '1px solid #eee', paddingBottom: '15px', marginBottom: '15px' }}>
-                  <p><strong>{index + 1}. {q.enunciado}</strong></p>
-                  <ul style={{ listStyleType: 'none', padding: 0 }}>
+              {questoesExtraidas.map((q, indexQuestao) => (
+                <div key={indexQuestao} style={{ border: '1px solid #eee', padding: '15px', marginBottom: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
+                  
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                    <strong>Questão {indexQuestao + 1}</strong>
+                    <button onClick={() => removerQuestaoExtraida(indexQuestao)} style={{ padding: '4px 8px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Excluir esta questão</button>
+                  </div>
+
+                  <textarea 
+                    value={q.enunciado} 
+                    onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', e.target.value)}
+                    style={{ width: '100%', padding: '10px', marginBottom: '10px', border: '1px solid #ccc', borderRadius: '4px', minHeight: '60px' }}
+                  />
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {Object.entries(q.opcoes).map(([letra, texto]) => (
-                      <li key={letra} style={{ 
-                        color: q.respostaCorreta === letra ? 'green' : 'black', 
-                        fontWeight: q.respostaCorreta === letra ? 'bold' : 'normal',
-                        padding: '4px 0'
-                      }}>
-                        {letra}) {texto} {q.respostaCorreta === letra && "✓ (Correta)"}
-                      </li>
+                      <div key={letra} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                        <span style={{ fontWeight: 'bold', width: '20px' }}>{letra})</span>
+                        <input 
+                          type="text" 
+                          value={texto} 
+                          onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'opcoes', e.target.value, letra)}
+                          style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }}
+                        />
+                      </div>
                     ))}
-                  </ul>
+                  </div>
+
+                  <div style={{ marginTop: '15px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <strong style={{ fontSize: '14px' }}>Resposta Correta:</strong>
+                    <select 
+                      value={q.respostaCorreta} 
+                      onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', e.target.value)}
+                      style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc' }}
+                    >
+                      {Object.keys(q.opcoes).map((letra) => (
+                        <option key={letra} value={letra}>{letra}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               ))}
 
@@ -298,7 +312,7 @@ function Dashboard() {
                 onClick={salvarLoteNoBanco} 
                 style={{ padding: '15px', width: '100%', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', marginTop: '10px' }}
               >
-                💾 Confirmar e Salvar Todas
+                💾 Confirmar e Salvar {questoesExtraidas.length} Questões
               </button>
             </div>
           )}
