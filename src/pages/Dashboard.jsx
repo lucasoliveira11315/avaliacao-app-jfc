@@ -1,134 +1,168 @@
 import { useEffect, useState } from 'react';
-import { auth, db } from '../firebase'; // Importamos o auth e o db
+import { auth, db } from '../firebase';
 import { signOut, onAuthStateChanged } from 'firebase/auth';
-import { collection, addDoc } from 'firebase/firestore'; // Importamos as funções do Firestore
+import { collection, addDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 
 function Dashboard() {
   const [usuario, setUsuario] = useState(null);
   const navigate = useNavigate();
 
-  // Estados para guardar o que o usuário digita no formulário
+  // Estados da Inserção Manual
   const [enunciado, setEnunciado] = useState('');
-  const [opcaoA, setOpcaoA] = useState('');
-  const [opcaoB, setOpcaoB] = useState('');
-  const [opcaoC, setOpcaoC] = useState('');
-  const [opcaoD, setOpcaoD] = useState('');
-  const [correta, setCorreta] = useState('A');
-  const [status, setStatus] = useState(''); // Para mostrar mensagens de sucesso/erro
+  // Iniciamos com 4 campos em branco (A, B, C, D)
+  const [opcoes, setOpcoes] = useState(['', '', '', '']); 
+  const [indiceCorreta, setIndiceCorreta] = useState(0); // 0 = A, 1 = B, etc.
+  const [statusManual, setStatusManual] = useState('');
+
+  // Estados da IA
+  const [arquivoPdf, setArquivoPdf] = useState(null);
+  const [statusIA, setStatusIA] = useState('');
 
   useEffect(() => {
-    const cancelarObservador = onAuthStateChanged(auth, (user) => {
+    const cancelar = onAuthStateChanged(auth, (user) => {
       if (user) setUsuario(user);
       else navigate('/');
     });
-    return () => cancelarObservador();
+    return () => cancelar();
   }, [navigate]);
 
-  const lidarComLogout = async () => {
-    await signOut(auth);
+  const lidarComLogout = async () => await signOut(auth);
+
+  // Funções para manipular a lista de opções dinâmicas
+  const atualizarOpcao = (index, valor) => {
+    const novasOpcoes = [...opcoes];
+    novasOpcoes[index] = valor;
+    setOpcoes(novasOpcoes);
   };
 
-  // Função disparada ao clicar em "Salvar Questão"
-  const salvarQuestao = async (e) => {
-    e.preventDefault(); // Evita que a página recarregue ao enviar o formulário
-    setStatus('Salvando...');
+  const adicionarOpcao = () => setOpcoes([...opcoes, '']);
+  
+  const removerOpcao = (indexParaRemover) => {
+    if (opcoes.length <= 2) {
+      alert("A questão precisa ter pelo menos 2 opções.");
+      return;
+    }
+    const novasOpcoes = opcoes.filter((_, index) => index !== indexParaRemover);
+    setOpcoes(novasOpcoes);
+    // Ajusta a resposta correta caso a opção removida seja a selecionada ou anterior a ela
+    if (indiceCorreta === indexParaRemover) setIndiceCorreta(0);
+    else if (indiceCorreta > indexParaRemover) setIndiceCorreta(indiceCorreta - 1);
+  };
+
+  const salvarQuestaoManual = async (e) => {
+    e.preventDefault();
+    setStatusManual('Salvando...');
     
+    // Transforma a lista ['', ''] num objeto { A: '', B: '' } para o banco
+    const opcoesObjeto = opcoes.reduce((acc, opcaoTexto, index) => {
+      const letra = String.fromCharCode(65 + index); // 65 é 'A' na tabela ASCII
+      acc[letra] = opcaoTexto;
+      return acc;
+    }, {});
+
     try {
-      // Cria um novo documento na coleção "questoes"
       await addDoc(collection(db, "questoes"), {
         enunciado: enunciado,
-        opcoes: {
-          A: opcaoA,
-          B: opcaoB,
-          C: opcaoC,
-          D: opcaoD
-        },
-        respostaCorreta: correta,
-        professorId: usuario.uid, // Atrela a questão ao professor que a criou
-        dataCriacao: new Date()
+        opcoes: opcoesObjeto,
+        respostaCorreta: String.fromCharCode(65 + Number(indiceCorreta)),
+        professorId: usuario.uid,
+        dataCriacao: new Date(),
+        origem: 'manual'
       });
-      
-      setStatus('Questão salva com sucesso!');
-      // Limpa os campos após salvar
-      setEnunciado('');
-      setOpcaoA('');
-      setOpcaoB('');
-      setOpcaoC('');
-      setOpcaoD('');
-      setCorreta('A');
+      setStatusManual('Questão salva com sucesso!');
+      setEnunciado(''); 
+      setOpcoes(['', '', '', '']); 
+      setIndiceCorreta(0);
     } catch (erro) {
-      console.error("Erro ao salvar no banco:", erro);
-      setStatus('Erro ao salvar a questão. Verifique o console.');
+      console.error("Erro:", erro);
+      setStatusManual('Erro ao salvar.');
+    }
+  };
+
+  const lidarComUploadPdf = (e) => {
+    const arquivo = e.target.files[0];
+    if (arquivo) {
+      setArquivoPdf(arquivo);
+      setStatusIA(`Arquivo "${arquivo.name}" carregado e pronto para a IA.`);
     }
   };
 
   return (
-    <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '800px', margin: '0 auto' }}>
+    <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '900px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Painel de Controle</h1>
+        <h1>Painel do Professor</h1>
         {usuario && (
-          <button onClick={lidarComLogout} style={{ padding: '8px 16px', cursor: 'pointer', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px' }}>
-            Sair
-          </button>
+          <button onClick={lidarComLogout} style={{ padding: '8px 16px', cursor: 'pointer', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px' }}>Sair</button>
         )}
       </div>
       
       {usuario ? (
         <>
-          <p>Professor(a): <strong>{usuario.displayName}</strong></p>
+          <p>Olá, <strong>{usuario.displayName}</strong>.</p>
           <hr style={{ margin: '20px 0' }}/>
 
-          <h2>Cadastrar Nova Questão</h2>
-          
-          <form onSubmit={salvarQuestao} style={{ display: 'flex', flexDirection: 'column', gap: '15px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px' }}>
-            <label>
-              <strong>Enunciado da Pergunta:</strong><br/>
-              <textarea required value={enunciado} onChange={(e) => setEnunciado(e.target.value)} style={{ width: '100%', padding: '8px', marginTop: '5px' }} rows="3" placeholder="Digite a pergunta aqui..."></textarea>
-            </label>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-              <label>
-                <strong>Opção A:</strong>
-                <input type="text" required value={opcaoA} onChange={(e) => setOpcaoA(e.target.value)} style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
-              </label>
-              <label>
-                <strong>Opção B:</strong>
-                <input type="text" required value={opcaoB} onChange={(e) => setOpcaoB(e.target.value)} style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
-              </label>
-              <label>
-                <strong>Opção C:</strong>
-                <input type="text" required value={opcaoC} onChange={(e) => setOpcaoC(e.target.value)} style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
-              </label>
-              <label>
-                <strong>Opção D:</strong>
-                <input type="text" required value={opcaoD} onChange={(e) => setOpcaoD(e.target.value)} style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
-              </label>
+          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+            
+            {/* IA (PDF) */}
+            <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#eef2ff', padding: '20px', borderRadius: '8px', border: '1px solid #c7d2fe' }}>
+              <h2>🤖 Importar Prova (PDF)</h2>
+              <div style={{ marginTop: '15px' }}>
+                <input type="file" accept="application/pdf" onChange={lidarComUploadPdf} style={{ marginBottom: '10px' }} />
+                <button disabled={!arquivoPdf} style={{ width: '100%', padding: '12px', backgroundColor: arquivoPdf ? '#4f46e5' : '#a5b4fc', color: 'white', border: 'none', borderRadius: '4px', cursor: arquivoPdf ? 'pointer' : 'not-allowed', fontWeight: 'bold' }}>
+                  Processar com Inteligência Artificial
+                </button>
+                {statusIA && <p style={{ marginTop: '10px', fontSize: '14px', color: 'blue', fontWeight: 'bold' }}>{statusIA}</p>}
+              </div>
             </div>
 
-            <label>
-              <strong>Qual é a alternativa correta?</strong><br/>
-              <select value={correta} onChange={(e) => setCorreta(e.target.value)} style={{ padding: '8px', marginTop: '5px', width: '200px' }}>
-                <option value="A">Opção A</option>
-                <option value="B">Opção B</option>
-                <option value="C">Opção C</option>
-                <option value="D">Opção D</option>
-              </select>
-            </label>
+            {/* Inserção Manual Dinâmica */}
+            <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px', border: '1px solid #ddd' }}>
+              <h2>✍️ Inserção Manual</h2>
+              <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
+                <textarea required value={enunciado} onChange={(e) => setEnunciado(e.target.value)} rows="3" placeholder="Enunciado da pergunta..."></textarea>
+                
+                <label style={{ fontSize: '14px', marginTop: '10px' }}><strong>Opções de Resposta:</strong></label>
+                {opcoes.map((opcaoTexto, index) => {
+                  const letra = String.fromCharCode(65 + index);
+                  return (
+                    <div key={index} style={{ display: 'flex', gap: '5px' }}>
+                      <span style={{ padding: '8px', backgroundColor: '#eee', borderRadius: '4px', fontWeight: 'bold' }}>{letra}</span>
+                      <input 
+                        type="text" 
+                        required 
+                        value={opcaoTexto} 
+                        onChange={(e) => atualizarOpcao(index, e.target.value)} 
+                        placeholder={`Texto da opção ${letra}`} 
+                        style={{ flex: 1, padding: '8px' }}
+                      />
+                      <button type="button" onClick={() => removerOpcao(index)} style={{ padding: '8px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>X</button>
+                    </div>
+                  )
+                })}
+                
+                <button type="button" onClick={adicionarOpcao} style={{ padding: '8px', backgroundColor: '#ddd', border: 'none', borderRadius: '4px', cursor: 'pointer', marginTop: '5px' }}>
+                  + Adicionar Opção
+                </button>
 
-            <button type="submit" style={{ padding: '12px', backgroundColor: '#4CAF50', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold' }}>
-              Salvar Questão no Banco de Dados
-            </button>
-            
-            {status && (
-              <p style={{ fontWeight: 'bold', textAlign: 'center', color: status.includes('sucesso') ? 'green' : 'red' }}>
-                {status}
-              </p>
-            )}
-          </form>
+                <label style={{ fontSize: '14px', marginTop: '10px' }}><strong>Alternativa correta:</strong></label>
+                <select value={indiceCorreta} onChange={(e) => setIndiceCorreta(Number(e.target.value))} style={{ padding: '5px' }}>
+                  {opcoes.map((_, index) => (
+                    <option key={index} value={index}>{String.fromCharCode(65 + index)}</option>
+                  ))}
+                </select>
+
+                <button type="submit" style={{ padding: '12px', backgroundColor: '#4CAF50', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginTop: '10px' }}>
+                  Salvar Manualmente
+                </button>
+                {statusManual && <p style={{ textAlign: 'center', color: statusManual.includes('sucesso') ? 'green' : 'red', fontSize: '14px' }}>{statusManual}</p>}
+              </form>
+            </div>
+
+          </div>
         </>
       ) : (
-        <p>Carregando informações...</p>
+        <p>Carregando...</p>
       )}
     </div>
   );
