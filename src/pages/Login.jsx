@@ -1,14 +1,19 @@
 import { auth } from '../firebase';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { useNavigate } from 'react-router-dom'; // Importamos a ferramenta de navegação
 
 function Login() {
+  const navigate = useNavigate(); // Inicializamos o volante
+
   const lidarComLogin = async () => {
     const provedor = new GoogleAuthProvider();
     try {
-      const resultado = await signInWithPopup(auth, provedor);
-      alert(`Bem-vindo(a), ${resultado.user.displayName}!`);
+      await signInWithPopup(auth, provedor);
+      // Removemos o alert() e adicionamos o redirecionamento
+      navigate('/dashboard'); 
     } catch (erro) {
       console.error("Erro ao fazer login:", erro);
+      alert("Falha ao tentar fazer login.");
     }
   };
 
