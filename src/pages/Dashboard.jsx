@@ -15,6 +15,7 @@ function Dashboard() {
   const [enunciado, setEnunciado] = useState('');
   const [opcoes, setOpcoes] = useState(['', '', '', '']); 
   const [indiceCorreta, setIndiceCorreta] = useState(0);
+  const [imagemManual, setImagemManual] = useState(null); // Novo estado para imagem manual
   const [statusManual, setStatusManual] = useState('');
 
   // Estados da IA
@@ -59,6 +60,23 @@ function Dashboard() {
     }
   };
 
+  // --- NOVA FUNÇÃO: Interceptar o Colar (Ctrl+V) de Imagens ---
+  const lidarComColarImagem = (e, callbackSalvarImagem) => {
+    const itens = e.clipboardData.items;
+    for (let i = 0; i < itens.length; i++) {
+      if (itens[i].type.indexOf('image') !== -1) {
+        e.preventDefault(); // Impede o navegador de tentar colar texto estranho
+        const arquivo = itens[i].getAsFile();
+        const leitor = new FileReader();
+        leitor.onload = (evento) => {
+          callbackSalvarImagem(evento.target.result); // Retorna a imagem em Base64
+        };
+        leitor.readAsDataURL(arquivo);
+        return; // Sai do loop após achar a imagem
+      }
+    }
+  };
+
   // --- FUNÇÕES DA INSERÇÃO MANUAL ---
   const atualizarOpcao = (index, valor) => {
     const novasOpcoes = [...opcoes];
@@ -83,12 +101,16 @@ function Dashboard() {
 
     try {
       await addDoc(collection(db, "questoes"), {
-        enunciado, opcoes: opcoesObjeto, 
+        enunciado, 
+        opcoes: opcoesObjeto, 
         respostaCorreta: String.fromCharCode(65 + Number(indiceCorreta)),
-        professorId: usuario.uid, dataCriacao: new Date(), origem: 'manual'
+        imagem: imagemManual, // Salva a imagem (se existir)
+        professorId: usuario.uid, 
+        dataCriacao: new Date(), 
+        origem: 'manual'
       });
       setStatusManual('Questão salva com sucesso!');
-      setEnunciado(''); setOpcoes(['', '', '', '']); setIndiceCorreta(0);
+      setEnunciado(''); setOpcoes(['', '', '', '']); setIndiceCorreta(0); setImagemManual(null);
     } catch (erro) {
       console.error(erro); setStatusManual('Erro ao salvar.');
     }
@@ -120,26 +142,32 @@ function Dashboard() {
     try {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
 
+      // ATUALIZAMOS O PROMPT PARA PEDIR A FLAG 'temImagem'
       const response = await ai.models.generateContent({
         model: modeloSelecionado, 
         contents: [
           { inlineData: { data: pdfBase64, mimeType: 'application/pdf' } },
           `Você é um assistente especialista em provas. Leia este PDF e extraia todas as questões de múltipla escolha.
-           Retorne APENAS um array JSON, sem nenhuma marcação markdown.
-           O formato de CADA questão deve ser estritamente este:
+           Analise se o enunciado da questão faz referência a uma figura, imagem, tabela ou gráfico que é necessário para responder.
+           Retorne APENAS um array JSON. O formato de CADA questão deve ser estritamente este:
            [
              {
                "enunciado": "Texto da pergunta",
                "opcoes": { "A": "Opção 1", "B": "Opção 2", "C": "Opção 3", "D": "Opção 4" },
-               "respostaCorreta": "A"
+               "respostaCorreta": "A",
+               "temImagem": true
              }
-           ]`
+           ]
+           Use "temImagem": false se for apenas texto.`
         ],
         config: { responseMimeType: "application/json" }
       });
 
       const jsonRetornado = JSON.parse(response.text);
-      setQuestoesExtraidas(jsonRetornado);
+      // Inicializamos o campo da imagem real como nulo para todas as questões extraídas
+      const jsonComCamposExtras = jsonRetornado.map(q => ({...q, imagemColada: null}));
+      
+      setQuestoesExtraidas(jsonComCamposExtras);
       setStatusIA(`Sucesso! ${jsonRetornado.length} questões prontas para revisão.`);
 
     } catch (erro) {
@@ -168,24 +196,22 @@ function Dashboard() {
   const adicionarQuestaoEmBranco = (indexAtual) => {
     const novasQuestoes = [...questoesExtraidas];
     novasQuestoes.splice(indexAtual + 1, 0, {
-      enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A'
+      enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', temImagem: false, imagemColada: null
     });
     setQuestoesExtraidas(novasQuestoes);
   };
 
-  // NOVA FUNÇÃO: Salva uma única questão e a remove da lista de revisão
   const salvarQuestaoIndividual = async (indexQuestao, questao) => {
     try {
       await addDoc(collection(db, "questoes"), {
         enunciado: questao.enunciado,
         opcoes: questao.opcoes,
-        respostaCorreta: questao.respostaCorreta || 'A', 
+        respostaCorreta: questao.respostaCorreta || 'A',
+        imagem: questao.imagemColada, // Envia a imagem se houver
         professorId: usuario.uid,
         dataCriacao: new Date(),
         origem: `ia_${modeloSelecionado}_individual`
       });
-      
-      // Remove a questão da lista após salvar com sucesso
       removerQuestaoExtraida(indexQuestao);
       alert("✅ Questão salva no banco com sucesso!");
     } catch (erro) {
@@ -194,7 +220,6 @@ function Dashboard() {
     }
   };
 
-  // Mantemos o salvar lote caso o usuário queira salvar as que sobraram de uma vez
   const salvarLoteNoBanco = async () => {
     setStatusIA('Salvando as questões restantes...');
     try {
@@ -203,6 +228,7 @@ function Dashboard() {
           enunciado: q.enunciado,
           opcoes: q.opcoes,
           respostaCorreta: q.respostaCorreta || 'A', 
+          imagem: q.imagemColada,
           professorId: usuario.uid,
           dataCriacao: new Date(),
           origem: `ia_${modeloSelecionado}_lote`
@@ -258,7 +284,24 @@ function Dashboard() {
             <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px', border: '1px solid #ddd' }}>
               <h2>✍️ Inserção Manual</h2>
               <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
-                <textarea required value={enunciado} onChange={(e) => setEnunciado(e.target.value)} rows="3" placeholder="Enunciado da pergunta..."></textarea>
+                
+                <textarea 
+                  required 
+                  value={enunciado} 
+                  onChange={(e) => setEnunciado(e.target.value)} 
+                  onPaste={(e) => lidarComColarImagem(e, setImagemManual)}
+                  rows="3" 
+                  placeholder="Enunciado (Dica: cole imagens aqui com Ctrl+V)"
+                ></textarea>
+                
+                {/* Visualização da imagem colada no form manual */}
+                {imagemManual && (
+                  <div style={{ position: 'relative', marginTop: '10px', marginBottom: '10px' }}>
+                    <img src={imagemManual} alt="Anexo" style={{ maxWidth: '100%', maxHeight: '200px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                    <button type="button" onClick={() => setImagemManual(null)} style={{ position: 'absolute', top: '5px', right: '5px', backgroundColor: 'rgba(255,0,0,0.8)', color: 'white', border: 'none', borderRadius: '50%', width: '25px', height: '25px', cursor: 'pointer' }}>X</button>
+                  </div>
+                )}
+
                 {opcoes.map((opcaoTexto, index) => {
                   const letra = String.fromCharCode(65 + index);
                   return (
@@ -286,10 +329,10 @@ function Dashboard() {
                 <h2>📝 Revisão e Edição (Faltam: {questoesExtraidas.length})</h2>
                 <button onClick={() => setQuestoesExtraidas([])} style={{ padding: '8px 16px', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar Tudo</button>
               </div>
-              <p style={{ fontSize: '14px', color: '#555' }}>Edite e salve cada questão individualmente. A questão sumirá da lista após salva.</p>
+              <p style={{ fontSize: '14px', color: '#555' }}>Edite e salve. (Dica: Use Ctrl+V dentro do enunciado para colar a imagem da questão).</p>
               
               {questoesExtraidas.map((q, indexQuestao) => (
-                <div key={indexQuestao} style={{ border: '1px solid #eee', padding: '15px', marginBottom: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
+                <div key={indexQuestao} style={{ border: '2px solid', borderColor: q.temImagem && !q.imagemColada ? '#f59e0b' : '#eee', padding: '15px', marginBottom: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
                   
                   {/* CABEÇALHO */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
@@ -304,12 +347,33 @@ function Dashboard() {
                     </div>
                   </div>
 
+                  {/* ALERTA DE IMAGEM DA IA */}
+                  {q.temImagem && !q.imagemColada && (
+                    <div style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '8px', borderRadius: '4px', marginBottom: '10px', fontSize: '14px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span>⚠️</span> A IA identificou que esta questão possui uma imagem. Use uma ferramenta de recorte e cole (Ctrl+V) no campo abaixo.
+                    </div>
+                  )}
+
+                  {/* CAIXA DE TEXTO (INTERCEPTA O COLAR) */}
                   <textarea 
                     value={q.enunciado} 
                     onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', e.target.value)}
+                    onPaste={(e) => lidarComColarImagem(e, (imagemBase64) => lidarComEdicaoQuestao(indexQuestao, 'imagemColada', imagemBase64))}
                     style={{ width: '100%', padding: '10px', marginBottom: '10px', border: '1px solid #ccc', borderRadius: '4px', minHeight: '60px' }}
                   />
+
+                  {/* EXIBIÇÃO DA IMAGEM COLADA */}
+                  {q.imagemColada && (
+                    <div style={{ position: 'relative', marginBottom: '15px', display: 'inline-block' }}>
+                      <img src={q.imagemColada} alt="Imagem da questão" style={{ maxWidth: '100%', maxHeight: '250px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                      <button 
+                        onClick={() => lidarComEdicaoQuestao(indexQuestao, 'imagemColada', null)} 
+                        style={{ position: 'absolute', top: '5px', right: '5px', backgroundColor: 'rgba(255,0,0,0.8)', color: 'white', border: 'none', borderRadius: '50%', width: '30px', height: '30px', cursor: 'pointer', fontWeight: 'bold' }}
+                      >X</button>
+                    </div>
+                  )}
                   
+                  {/* OPÇÕES */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {Object.entries(q.opcoes).map(([letra, texto]) => (
                       <div key={letra} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -325,7 +389,6 @@ function Dashboard() {
                   </div>
 
                   <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <strong style={{ fontSize: '14px' }}>Resposta Correta:</strong>
                       <select 
@@ -339,14 +402,12 @@ function Dashboard() {
                       </select>
                     </div>
                     
-                    {/* NOVO BOTÃO DE SALVAR INDIVIDUAL */}
                     <button 
                       onClick={() => salvarQuestaoIndividual(indexQuestao, q)} 
                       style={{ padding: '10px 20px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}
                     >
                       💾 Enviar ao Banco de Dados
                     </button>
-                    
                   </div>
                 </div>
               ))}
