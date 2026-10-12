@@ -300,6 +300,39 @@ function ResultadosProfessor() {
               </div>
             </div>
 
+            {/* TABELA DE DESEMPENHO RÁPIDO DO ALUNO */}
+            <h3 style={{ color: '#1e293b', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px', fontSize: '16px', marginBottom: '12px' }}>
+              📊 Tabela de Desempenho Rápido
+            </h3>
+            <div style={{ overflowX: 'auto', marginBottom: '25px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '2px solid #e2e8f0' }}>
+                    <th style={{ padding: '8px', color: '#475569' }}>Questão</th>
+                    <th style={{ padding: '8px', color: '#475569' }}>Resposta do Aluno</th>
+                    <th style={{ padding: '8px', color: '#475569' }}>Gabarito</th>
+                    <th style={{ padding: '8px', color: '#475569' }}>Resultado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {questoes.map((q, idx) => {
+                    const resp = submissaoSelecionada.respostas?.[q.id];
+                    const acertou = resp === q.respostaCorreta;
+                    return (
+                      <tr key={q.id} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: acertou ? '#f0fdf4' : (resp ? '#fef2f2' : '#fff7ed') }}>
+                        <td style={{ padding: '8px', fontWeight: 'bold' }}>Questão {idx + 1}</td>
+                        <td style={{ padding: '8px', fontWeight: 'bold', color: resp ? '#1e293b' : '#9ca3af' }}>{resp || 'Sem resposta'}</td>
+                        <td style={{ padding: '8px', fontWeight: 'bold', color: '#15803d' }}>{q.respostaCorreta}</td>
+                        <td style={{ padding: '8px', fontWeight: 'bold', color: acertou ? '#15803d' : (resp ? '#b91c1c' : '#c2410c') }}>
+                          {acertou ? '✅ Acertou' : (resp ? '❌ Errou' : '⚠️ Em branco')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
             {/* Tabela de Eventos Anti-Cola */}
             <h3 style={{ color: '#1e293b', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px', fontSize: '16px', marginBottom: '12px' }}>
               🛡️ Logs de Segurança (Anti-Cola)
