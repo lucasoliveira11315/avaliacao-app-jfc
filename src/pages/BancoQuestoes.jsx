@@ -27,9 +27,10 @@ function BancoQuestoes() {
     enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: ''
   });
 
-  // NOVOS ESTADOS: Compartilhamento
+  // NOVOS ESTADOS: Compartilhamento e Anti-Cola
   const [modalCompartilhar, setModalCompartilhar] = useState(false);
   const [modoAcessoConfig, setModoAcessoConfig] = useState('livre');
+  const [limiteAlertasConfig, setLimiteAlertasConfig] = useState(3);
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -66,7 +67,7 @@ function BancoQuestoes() {
     setSelecionadas([]); 
     setExibindoFormNova(false);
     
-    // Agora o filtroAtual guarda a avaliação completa (com o modoAcesso)
+    // Agora o filtroAtual guarda a avaliação completa (com o modoAcesso e limiteAlertas)
     if (tipo === 'avaliacao') setFiltroAtual({ tipo: 'avaliacao', ...avaliacao });
     else if (tipo === 'todas') setFiltroAtual({ tipo: 'todas', id: 'todas', nome: 'Todas as Questões' });
     else if (tipo === 'avulsas') setFiltroAtual({ tipo: 'avulsas', id: 'avulsas', nome: 'Questões Avulsas' });
@@ -93,20 +94,26 @@ function BancoQuestoes() {
     }
   };
 
-  // --- FUNÇÕES DE COMPARTILHAMENTO ---
+  // --- FUNÇÕES DE COMPARTILHAMENTO E SEGURANÇA ---
   const abrirModalCompartilhar = () => {
-    // Puxa o modo atual do banco, se não tiver, o padrão é livre
+    // Puxa o modo atual e o limite de alertas do banco (padrões: livre e 3)
     setModoAcessoConfig(filtroAtual.modoAcesso || 'livre');
+    setLimiteAlertasConfig(filtroAtual.limiteAlertas || 3);
     setModalCompartilhar(true);
   };
 
   const salvarModoAcesso = async () => {
     try {
       await updateDoc(doc(db, "avaliacoes", filtroAtual.id), {
-        modoAcesso: modoAcessoConfig
+        modoAcesso: modoAcessoConfig,
+        limiteAlertas: limiteAlertasConfig
       });
-      // Atualiza o estado local para refletir a mudança instantaneamente
-      setFiltroAtual({ ...filtroAtual, modoAcesso: modoAcessoConfig });
+      // Atualiza o estado local para refletir as mudanças instantaneamente
+      setFiltroAtual({ 
+        ...filtroAtual, 
+        modoAcesso: modoAcessoConfig,
+        limiteAlertas: limiteAlertasConfig
+      });
       buscarAvaliacoes(usuario.uid); // Atualiza a barra lateral caso precisemos
       alert("Configurações salvas com sucesso!");
       setModalCompartilhar(false);
@@ -117,7 +124,6 @@ function BancoQuestoes() {
   };
 
   const copiarLink = () => {
-    // Monta o link mágico. Ex: http://localhost:5173/prova/ABC123XYZ
     const link = `${window.location.origin}/prova/${filtroAtual.id}`;
     navigator.clipboard.writeText(link);
     alert("Link copiado para a área de transferência!");
@@ -220,14 +226,14 @@ function BancoQuestoes() {
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
       
-      {/* NOVO: MODAL DE COMPARTILHAMENTO */}
+      {/* MODAL DE COMPARTILHAMENTO E SEGURANÇA */}
       {modalCompartilhar && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '12px', width: '500px', maxWidth: '90%', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
             <h2 style={{ marginTop: 0, color: '#333' }}>🔗 Compartilhar Avaliação</h2>
             <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>Como os alunos acessarão esta prova?</p>
             
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '25px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
               <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '15px', border: '1px solid', borderColor: modoAcessoConfig === 'livre' ? '#4f46e5' : '#ddd', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'livre' ? '#f5f7ff' : '#fff' }}>
                 <input type="radio" name="modoAcesso" value="livre" checked={modoAcessoConfig === 'livre'} onChange={(e) => setModoAcessoConfig(e.target.value)} style={{ marginTop: '4px' }} />
                 <div>
@@ -243,6 +249,24 @@ function BancoQuestoes() {
                   <span style={{ fontSize: '13px', color: '#666' }}>O aluno precisa logar com e-mail e senha. Garante a identidade e salva histórico.</span>
                 </div>
               </label>
+            </div>
+
+            {/* CAMPO NOVO: CONFIGURAÇÃO ANTI-COLA */}
+            <div style={{ marginBottom: '20px', backgroundColor: '#fef2f2', padding: '15px', borderRadius: '8px', border: '1px solid #fca5a5' }}>
+              <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#991b1b', fontSize: '14px' }}>
+                🛡️ Limite de Alertas Anti-Cola
+              </label>
+              <p style={{ fontSize: '12px', color: '#b91c1c', margin: '0 0 10px 0' }}>
+                Quantas vezes o aluno pode sair da tela cheia ou trocar de aba antes de a prova ser <strong>anulada e reiniciada</strong>?
+              </p>
+              <input 
+                type="number" 
+                min="1" 
+                max="20"
+                value={limiteAlertasConfig}
+                onChange={(e) => setLimiteAlertasConfig(Number(e.target.value))}
+                style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #f87171', fontSize: '14px', boxSizing: 'border-box' }}
+              />
             </div>
 
             <div style={{ backgroundColor: '#f9f9f9', padding: '15px', borderRadius: '8px', marginBottom: '20px', border: '1px dashed #ccc' }}>
