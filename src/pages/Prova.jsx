@@ -26,7 +26,10 @@ function Prova() {
   const [alertas, setAlertas] = useState(0);
   const [toast, setToast] = useState(null);
   const [telaBloqueada, setTelaBloqueada] = useState(false);
+  
+  // REFERÊNCIAS DE TRAVA
   const telaBloqueadaRef = useRef(false);
+  const provaFinalizadaRef = useRef(false); // Impede disparos ao entregar a prova
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -76,7 +79,8 @@ function Prova() {
     if (etapa !== 'prova') return;
 
     const registrarInfracao = (tipo, descricao) => {
-      if (telaBloqueadaRef.current) return; 
+      // Ignora eventos se a tela já estiver bloqueada ou se a prova estiver sendo finalizada
+      if (telaBloqueadaRef.current || provaFinalizadaRef.current) return; 
 
       const limite = avaliacao.limiteAlertas;
       
@@ -113,7 +117,7 @@ function Prova() {
     };
 
     const handleFullscreen = () => {
-      if (!document.fullscreenElement) {
+      if (!document.fullscreenElement && !provaFinalizadaRef.current) {
         registrarInfracao("Saída da Tela Cheia", "O estudante saiu do modo de tela cheia obrigatório.");
       }
     };
@@ -187,10 +191,16 @@ function Prova() {
     }
 
     try {
+      // 1. Ativa a trava para os listeners anti-cola ignorarem a saída da tela cheia
+      provaFinalizadaRef.current = true;
       setCarregando(true);
-      if (document.fullscreenElement) document.exitFullscreen().catch(e => console.log(e));
 
-      // CÁLCULO DE ACERTOS E NOTA
+      // 2. Sai da tela cheia com segurança
+      if (document.fullscreenElement) {
+        await document.exitFullscreen().catch(e => console.log(e));
+      }
+
+      // 3. Cálculo dos resultados
       let acertosCount = 0;
       questoes.forEach((q) => {
         if (respostasAluno[q.id] === q.respostaCorreta) {
@@ -235,14 +245,14 @@ function Prova() {
       
       {/* TOAST NOTIFICATION (FLUTUANTE) */}
       {toast && (
-        <div style={{ position: 'fixed', top: '20px', right: '20px', backgroundColor: '#ef4444', color: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 999999, fontWeight: 'bold', borderLeft: '6px solid #991b1b' }}>
+        <div className="btn-no-print" style={{ position: 'fixed', top: '20px', right: '20px', backgroundColor: '#ef4444', color: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 999999, fontWeight: 'bold', borderLeft: '6px solid #991b1b' }}>
           {toast}
         </div>
       )}
 
       {/* OVERLAY TELA DE BLOQUEIO */}
       {telaBloqueada && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.95)', zIndex: 99999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'white', padding: '30px', textAlign: 'center' }}>
+        <div className="btn-no-print" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.95)', zIndex: 99999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'white', padding: '30px', textAlign: 'center' }}>
           <div style={{ fontSize: '80px', marginBottom: '20px' }}>⚠️</div>
           <h1 style={{ color: '#ef4444', marginBottom: '10px' }}>ATENÇÃO: Ação Bloqueada!</h1>
           <p style={{ fontSize: '20px', marginBottom: '10px' }}>Você saiu da tela cheia ou tirou o foco da aba da prova.</p>
@@ -292,13 +302,21 @@ function Prova() {
           .botoes-navegacao { position: fixed; bottom: 0; left: 0; width: 100%; background: white; padding: 15px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); z-index: 100; margin-top: 0 !important; border-top: none !important; }
           .botao-nav { padding: 14px; font-size: 16px; flex: 1; margin: 0 5px; min-width: auto; }
         }
+
+        /* REGRAS DE IMPRESSÃO */
+        @media print {
+          .btn-no-print { display: none !important; }
+          body { background-color: white !important; padding: 0 !important; }
+          .layout-prova, .coluna-questao { box-shadow: none !important; border: none !important; padding: 0 !important; }
+          .quill-content img { max-width: 100% !important; page-break-inside: avoid; }
+        }
       `}</style>
 
       {/* CABEÇALHO GLOBAL */}
       <div style={{ maxWidth: '1200px', margin: '0 auto 20px auto', backgroundColor: 'white', padding: '15px 20px', borderRadius: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px' }}>
         <div>
           <h1 style={{ margin: '0 0 5px 0', color: '#1f2937', fontSize: '20px' }}>{avaliacao.nome}</h1>
-          {etapa === 'prova' && (
+          {(etapa === 'prova' || etapa === 'finalizada') && (
             <span style={{ backgroundColor: '#eff6ff', color: '#1e40af', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>
               👤 Aluno(a): {avaliacao.modoAcesso === 'restrito' ? (usuarioLogado?.displayName || usuarioLogado?.email) : alunoNome}
             </span>
@@ -355,14 +373,28 @@ function Prova() {
               return (
                 <div style={{ maxWidth: '850px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
                   
-                  <div style={{ textAlign: 'center', marginBottom: '30px' }}>
-                    <div style={{ fontSize: '60px', marginBottom: '10px' }}>🎉</div>
-                    <h2 style={{ color: '#10b981', margin: '0 0 10px 0', fontSize: '26px' }}>Prova Enviada com Sucesso!</h2>
-                    <p style={{ color: '#4b5563', fontSize: '16px', margin: 0 }}>Suas respostas foram registradas. Confira o seu resultado e o gabarito abaixo.</p>
+                  {/* CABEÇALHO DO RESULTADO COM BOTÃO DE IMPRESSÃO */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', flexWrap: 'wrap', gap: '15px' }}>
+                    <div>
+                      <h2 style={{ color: '#10b981', margin: '0 0 5px 0', fontSize: '26px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span>🎉 Prova Enviada com Sucesso!</span>
+                      </h2>
+                      <p style={{ color: '#4b5563', fontSize: '15px', margin: 0 }}>
+                        Confira abaixo o resumo de desempenho, relatório de monitoramento e o gabarito.
+                      </p>
+                    </div>
+
+                    <button 
+                      onClick={() => window.print()} 
+                      className="btn-no-print"
+                      style={{ padding: '10px 18px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(79, 70, 229, 0.3)', display: 'flex', alignItems: 'center', gap: '8px' }}
+                    >
+                      🖨️ Imprimir Relatório
+                    </button>
                   </div>
 
                   {/* PAINEL DE NOTA E RESUMO */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px', marginBottom: '35px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px', marginBottom: '30px' }}>
                     <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
                       <span style={{ fontSize: '13px', color: '#166534', fontWeight: 'bold' }}>Sua Nota</span>
                       <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#15803d', marginTop: '4px' }}>
@@ -392,11 +424,77 @@ function Prova() {
                     </div>
                   </div>
 
-                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '12px', marginBottom: '20px', fontSize: '20px' }}>
+                  {/* 1. TABELA DE RESUMO RÁPIDO DAS QUESTÕES */}
+                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '8px', marginTop: '30px', marginBottom: '15px', fontSize: '18px' }}>
+                    📊 Tabela de Desempenho Rápido
+                  </h3>
+                  <div style={{ overflowX: 'auto', marginBottom: '30px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: '#f3f4f6', borderBottom: '2px solid #e5e7eb' }}>
+                          <th style={{ padding: '10px', color: '#374151' }}>Questão</th>
+                          <th style={{ padding: '10px', color: '#374151' }}>Sua Resposta</th>
+                          <th style={{ padding: '10px', color: '#374151' }}>Gabarito</th>
+                          <th style={{ padding: '10px', color: '#374151' }}>Resultado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {questoes.map((q, idx) => {
+                          const resp = respostasAluno[q.id];
+                          const acertou = resp === q.respostaCorreta;
+                          return (
+                            <tr key={q.id} style={{ borderBottom: '1px solid #e5e7eb', backgroundColor: acertou ? '#f0fdf4' : (resp ? '#fef2f2' : '#fff7ed') }}>
+                              <td style={{ padding: '10px', fontWeight: 'bold' }}>Questão {idx + 1}</td>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: resp ? '#1f2937' : '#9ca3af' }}>{resp || 'Sem resposta'}</td>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: '#15803d' }}>{q.respostaCorreta}</td>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: acertou ? '#15803d' : (resp ? '#b91c1c' : '#c2410c') }}>
+                                {acertou ? '✅ Acertou' : (resp ? '❌ Errou' : '⚠️ Em branco')}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 2. TABELA DO RELATÓRIO ANTI-COLA */}
+                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '8px', marginTop: '30px', marginBottom: '15px', fontSize: '18px' }}>
+                    🛡️ Relatório de Monitoramento (Anti-Cola)
+                  </h3>
+                  {eventosAntiCola.length === 0 ? (
+                    <div style={{ padding: '15px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', color: '#166534', fontSize: '14px', marginBottom: '30px', fontWeight: '500' }}>
+                      ✅ Nenhuma infração detectada. O estudante manteve a tela em foco e em modo tela cheia do início ao fim da prova.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto', marginBottom: '30px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+                        <thead>
+                          <tr style={{ backgroundColor: '#fef2f2', borderBottom: '2px solid #fecaca' }}>
+                            <th style={{ padding: '10px', color: '#991b1b' }}>Alerta #</th>
+                            <th style={{ padding: '10px', color: '#991b1b' }}>Horário</th>
+                            <th style={{ padding: '10px', color: '#991b1b' }}>Tipo de Infração</th>
+                            <th style={{ padding: '10px', color: '#991b1b' }}>Detalhes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {eventosAntiCola.map((ev, idx) => (
+                            <tr key={idx} style={{ borderBottom: '1px solid #fee2e2', backgroundColor: '#fff5f5' }}>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: '#b91c1c' }}>#{ev.alertaNumero}</td>
+                              <td style={{ padding: '10px', color: '#374151' }}>{ev.horario}</td>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: '#991b1b' }}>{ev.tipo}</td>
+                              <td style={{ padding: '10px', color: '#4b5563' }}>{ev.descricao}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* 3. CORREÇÃO DETALHADA E GABARITO */}
+                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '12px', marginBottom: '20px', fontSize: '18px' }}>
                     📝 Correção Detalhada e Gabarito
                   </h3>
 
-                  {/* LISTA DAS QUESTÕES COM GABARITO */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                     {questoes.map((q, idx) => {
                       const respostaDada = respostasAluno[q.id];
@@ -472,7 +570,7 @@ function Prova() {
                     })}
                   </div>
 
-                  <p style={{ textAlign: 'center', color: '#9ca3af', fontSize: '14px', marginTop: '30px' }}>Você já pode fechar esta aba.</p>
+                  <p className="btn-no-print" style={{ textAlign: 'center', color: '#9ca3af', fontSize: '14px', marginTop: '30px' }}>Você já pode fechar esta aba.</p>
                 </div>
               );
             })()}
