@@ -23,19 +23,27 @@ function BancoQuestoes() {
 
   const [selecionadas, setSelecionadas] = useState([]);
   const [exibindoFormNova, setExibindoFormNova] = useState(false);
+  
+  // ESTADO DA NOVA QUESTÃO (MÚLTIPLA OU DISCURSIVA)
   const [novaQuestao, setNovaQuestao] = useState({
-    enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: ''
+    tipo: 'multipla', // 'multipla' ou 'discursiva'
+    enunciado: '', 
+    opcoes: { A: '', B: '', C: '', D: '' }, 
+    respostaCorreta: 'A',
+    espelhoResposta: '',
+    avaliacaoId: ''
   });
 
-  // ESTADOS DE CONFIGURAÇÃO E SEGURANÇA DA AVALIAÇÃO
+  // CONFIGURAÇÕES DA AVALIAÇÃO
   const [modalCompartilhar, setModalCompartilhar] = useState(false);
   const [modoAcessoConfig, setModoAcessoConfig] = useState('livre');
   const [limiteAlertasConfig, setLimiteAlertasConfig] = useState(3);
-  const [tempoLimiteConfig, setTempoLimiteConfig] = useState(0); // Em minutos (0 = ilimitado)
+  const [tempoLimiteConfig, setTempoLimiteConfig] = useState(0); 
   const [dataInicioConfig, setDataInicioConfig] = useState('');
   const [dataFimConfig, setDataFimConfig] = useState('');
   const [embaralharQuestoesConfig, setEmbaralharQuestoesConfig] = useState(false);
   const [embaralharOpcoesConfig, setEmbaralharOpcoesConfig] = useState(false);
+  const [exibirGabaritoConfig, setExibirGabaritoConfig] = useState(true);
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -106,6 +114,7 @@ function BancoQuestoes() {
     setDataFimConfig(filtroAtual.dataFim || '');
     setEmbaralharQuestoesConfig(!!filtroAtual.embaralharQuestoes);
     setEmbaralharOpcoesConfig(!!filtroAtual.embaralharOpcoes);
+    setExibirGabaritoConfig(filtroAtual.exibirGabarito !== false);
     setModalCompartilhar(true);
   };
 
@@ -118,7 +127,8 @@ function BancoQuestoes() {
         dataInicio: dataInicioConfig,
         dataFim: dataFimConfig,
         embaralharQuestoes: embaralharQuestoesConfig,
-        embaralharOpcoes: embaralharOpcoesConfig
+        embaralharOpcoes: embaralharOpcoesConfig,
+        exibirGabarito: exibirGabaritoConfig
       };
 
       await updateDoc(doc(db, "avaliacoes", filtroAtual.id), dadosAtualizados);
@@ -167,14 +177,22 @@ function BancoQuestoes() {
 
   const salvarEdicao = async () => {
     try {
-      await updateDoc(doc(db, "questoes", questaoEditada.id), { enunciado: questaoEditada.enunciado, opcoes: questaoEditada.opcoes, respostaCorreta: questaoEditada.respostaCorreta });
-      setQuestoes(questoes.map(q => q.id === questaoEditada.id ? questaoEditada : q));
+      const dadosAtualizados = {
+        tipo: questaoEditada.tipo || 'multipla',
+        enunciado: questaoEditada.enunciado,
+        opcoes: questaoEditada.tipo === 'discursiva' ? null : questaoEditada.opcoes,
+        respostaCorreta: questaoEditada.tipo === 'discursiva' ? null : questaoEditada.respostaCorreta,
+        espelhoResposta: questaoEditada.tipo === 'discursiva' ? (questaoEditada.espelhoResposta || '') : ''
+      };
+
+      await updateDoc(doc(db, "questoes", questaoEditada.id), dadosAtualizados);
+      setQuestoes(questoes.map(q => q.id === questaoEditada.id ? { ...questaoEditada, ...dadosAtualizados } : q));
       setEditandoId(null);
     } catch (erro) { console.error(erro); }
   };
 
   const adicionarOpcao = (estado, setEstado) => {
-    const letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; const qtdAtual = Object.keys(estado.opcoes).length;
+    const letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; const qtdAtual = Object.keys(estado.opcoes || {}).length;
     if (qtdAtual < letras.length) { const novaLetra = letras[qtdAtual]; setEstado({ ...estado, opcoes: { ...estado.opcoes, [novaLetra]: '' } }); }
   };
 
@@ -194,14 +212,30 @@ function BancoQuestoes() {
   const salvarNovaQuestao = async () => {
     if (!novaQuestao.enunciado) return alert("O enunciado não pode ser vazio.");
     const avaliacaoSelecionadaObj = avaliacoes.find(a => a.id === novaQuestao.avaliacaoId);
+    
     try {
-      const docRef = await addDoc(collection(db, "questoes"), {
-        enunciado: novaQuestao.enunciado, opcoes: novaQuestao.opcoes, respostaCorreta: novaQuestao.respostaCorreta,
-        avaliacaoId: novaQuestao.avaliacaoId || null, avaliacaoNome: avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null, professorId: usuario.uid, dataCriacao: new Date(), origem: 'manual_banco'
-      });
-      const questaoSalva = { id: docRef.id, ...novaQuestao, avaliacaoId: novaQuestao.avaliacaoId || null, avaliacaoNome: avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null };
-      if (filtroAtual?.id === 'todas' || filtroAtual?.id === questaoSalva.avaliacaoId || (!questaoSalva.avaliacaoId && filtroAtual?.id === 'avulsas')) setQuestoes([questaoSalva, ...questoes]);
-      setExibindoFormNova(false); setNovaQuestao({ enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: '' });
+      const dadosSalvar = {
+        tipo: novaQuestao.tipo,
+        enunciado: novaQuestao.enunciado,
+        opcoes: novaQuestao.tipo === 'discursiva' ? null : novaQuestao.opcoes,
+        respostaCorreta: novaQuestao.tipo === 'discursiva' ? null : novaQuestao.respostaCorreta,
+        espelhoResposta: novaQuestao.tipo === 'discursiva' ? novaQuestao.espelhoResposta : '',
+        avaliacaoId: novaQuestao.avaliacaoId || null, 
+        avaliacaoNome: avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null, 
+        professorId: usuario.uid, 
+        dataCriacao: new Date(), 
+        origem: 'manual_banco'
+      };
+
+      const docRef = await addDoc(collection(db, "questoes"), dadosSalvar);
+      const questaoSalva = { id: docRef.id, ...dadosSalvar };
+      
+      if (filtroAtual?.id === 'todas' || filtroAtual?.id === questaoSalva.avaliacaoId || (!questaoSalva.avaliacaoId && filtroAtual?.id === 'avulsas')) {
+        setQuestoes([questaoSalva, ...questoes]);
+      }
+      
+      setExibindoFormNova(false); 
+      setNovaQuestao({ tipo: 'multipla', enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', espelhoResposta: '', avaliacaoId: '' });
     } catch (erro) { console.error(erro); }
   };
 
@@ -222,7 +256,18 @@ function BancoQuestoes() {
       const docRefAv = await addDoc(collection(db, "avaliacoes"), { nome: nome, professorId: usuario.uid, dataCriacao: new Date() });
       const questoesParaCopiar = questoes.filter(q => selecionadas.includes(q.id));
       for (const q of questoesParaCopiar) {
-        await addDoc(collection(db, "questoes"), { enunciado: q.enunciado, opcoes: q.opcoes, respostaCorreta: q.respostaCorreta, avaliacaoId: docRefAv.id, avaliacaoNome: nome, professorId: usuario.uid, dataCriacao: new Date(), origem: 'copia_banco' });
+        await addDoc(collection(db, "questoes"), { 
+          tipo: q.tipo || 'multipla',
+          enunciado: q.enunciado, 
+          opcoes: q.opcoes || null, 
+          respostaCorreta: q.respostaCorreta || null, 
+          espelhoResposta: q.espelhoResposta || '',
+          avaliacaoId: docRefAv.id, 
+          avaliacaoNome: nome, 
+          professorId: usuario.uid, 
+          dataCriacao: new Date(), 
+          origem: 'copia_banco' 
+        });
       }
       setSelecionadas([]); buscarAvaliacoes(usuario.uid); 
     } catch (erro) { console.error(erro); }
@@ -235,7 +280,7 @@ function BancoQuestoes() {
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
       
-      {/* MODAL COMPLETO DE CONFIGURAÇÃO DA AVALIAÇÃO */}
+      {/* MODAL CONFIGURAÇÃO DA AVALIAÇÃO */}
       {modalCompartilhar && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '12px', width: '560px', maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
@@ -264,33 +309,14 @@ function BancoQuestoes() {
             {/* TEMPO LIMITE E ANTI-COLA */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
               <div style={{ backgroundColor: '#eff6ff', padding: '12px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
-                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#1e40af', fontSize: '13px' }}>
-                  ⏱️ Tempo Limite (Minutos)
-                </label>
-                <input 
-                  type="number" 
-                  min="0" 
-                  max="300"
-                  value={tempoLimiteConfig}
-                  onChange={(e) => setTempoLimiteConfig(e.target.value)}
-                  placeholder="0 = Ilimitado"
-                  style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '14px', boxSizing: 'border-box' }}
-                />
+                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#1e40af', fontSize: '13px' }}>⏱️ Tempo Limite (Minutos)</label>
+                <input type="number" min="0" max="300" value={tempoLimiteConfig} onChange={(e) => setTempoLimiteConfig(e.target.value)} placeholder="0 = Ilimitado" style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '14px', boxSizing: 'border-box' }} />
                 <span style={{ fontSize: '11px', color: '#3b82f6', marginTop: '4px', display: 'block' }}>0 = Sem cronômetro</span>
               </div>
 
               <div style={{ backgroundColor: '#fef2f2', padding: '12px', borderRadius: '8px', border: '1px solid #fca5a5' }}>
-                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#991b1b', fontSize: '13px' }}>
-                  🛡️ Limite Alertas Anti-Cola
-                </label>
-                <input 
-                  type="number" 
-                  min="1" 
-                  max="20"
-                  value={limiteAlertasConfig}
-                  onChange={(e) => setLimiteAlertasConfig(e.target.value)}
-                  style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #f87171', fontSize: '14px', boxSizing: 'border-box' }}
-                />
+                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#991b1b', fontSize: '13px' }}>🛡️ Limite Alertas Anti-Cola</label>
+                <input type="number" min="1" max="20" value={limiteAlertasConfig} onChange={(e) => setLimiteAlertasConfig(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #f87171', fontSize: '14px', boxSizing: 'border-box' }} />
                 <span style={{ fontSize: '11px', color: '#ef4444', marginTop: '4px', display: 'block' }}>Trocas de aba/saídas de tela</span>
               </div>
             </div>
@@ -301,43 +327,30 @@ function BancoQuestoes() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
                   <span style={{ fontSize: '11px', color: '#64748b' }}>Data/Hora Início:</span>
-                  <input 
-                    type="datetime-local" 
-                    value={dataInicioConfig} 
-                    onChange={(e) => setDataInicioConfig(e.target.value)}
-                    style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                  />
+                  <input type="datetime-local" value={dataInicioConfig} onChange={(e) => setDataInicioConfig(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
                 </div>
                 <div>
                   <span style={{ fontSize: '11px', color: '#64748b' }}>Data/Hora Fim:</span>
-                  <input 
-                    type="datetime-local" 
-                    value={dataFimConfig} 
-                    onChange={(e) => setDataFimConfig(e.target.value)}
-                    style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                  />
+                  <input type="datetime-local" value={dataFimConfig} onChange={(e) => setDataFimConfig(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
                 </div>
               </div>
             </div>
 
-            {/* EMBARALHAMENTO */}
+            {/* EMBARALHAMENTO E EXIBIÇÃO DE GABARITO */}
             <div style={{ backgroundColor: '#f0fdf4', padding: '12px', borderRadius: '8px', border: '1px solid #bbf7d0', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <strong style={{ color: '#166534', fontSize: '13px' }}>🔀 Opções de Embaralhamento:</strong>
+              <strong style={{ color: '#166534', fontSize: '13px' }}>🔀 Embaralhamento e Gabarito:</strong>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#15803d', cursor: 'pointer' }}>
-                <input 
-                  type="checkbox" 
-                  checked={embaralharQuestoesConfig} 
-                  onChange={(e) => setEmbaralharQuestoesConfig(e.target.checked)}
-                />
+                <input type="checkbox" checked={embaralharQuestoesConfig} onChange={(e) => setEmbaralharQuestoesConfig(e.target.checked)} />
                 Embaralhar a ordem das Questões para cada aluno
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#15803d', cursor: 'pointer' }}>
-                <input 
-                  type="checkbox" 
-                  checked={embaralharOpcoesConfig} 
-                  onChange={(e) => setEmbaralharOpcoesConfig(e.target.checked)}
-                />
+                <input type="checkbox" checked={embaralharOpcoesConfig} onChange={(e) => setEmbaralharOpcoesConfig(e.target.checked)} />
                 Embaralhar as alternativas (A, B, C, D) de cada questão
+              </label>
+              <hr style={{ margin: '4px 0', borderColor: '#bbf7d0' }} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#166534', fontWeight: 'bold', cursor: 'pointer' }}>
+                <input type="checkbox" checked={exibirGabaritoConfig} onChange={(e) => setExibirGabaritoConfig(e.target.checked)} />
+                Exibir nota e gabarito ao aluno imediatamente após finalizar
               </label>
             </div>
 
@@ -400,59 +413,85 @@ function BancoQuestoes() {
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', width: '100%' }}>
                     {filtroAtual.tipo === 'avaliacao' && (
                       <>
-                        <button 
-                          onClick={abrirModalCompartilhar} 
-                          style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
-                        >
-                          ⚙️ Configurações / Link
-                        </button>
-
-                        <button 
-                          onClick={() => navigate(`/resultados/${filtroAtual.id}`)} 
-                          style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
-                        >
-                          📊 Ver Resultados / Provas
-                        </button>
+                        <button onClick={abrirModalCompartilhar} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>⚙️ Configurações / Link</button>
+                        <button onClick={() => navigate(`/resultados/${filtroAtual.id}`)} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>📊 Ver Resultados / Provas</button>
                       </>
                     )}
 
-                    <button 
-                      onClick={() => setExibindoFormNova(!exibindoFormNova)} 
-                      style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}
-                    >
+                    <button onClick={() => setExibindoFormNova(!exibindoFormNova)} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}>
                       {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
                     </button>
 
                     {filtroAtual.tipo === 'avaliacao' && (
-                      <button 
-                        onClick={excluirAvaliacaoAtual} 
-                        style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
-                      >
-                        🗑️ Excluir Avaliação
-                      </button>
+                      <button onClick={excluirAvaliacaoAtual} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>🗑️ Excluir Avaliação</button>
                     )}
                   </div>
                 </div>
 
+                {/* FORMULÁRIO DE NOVA QUESTÃO */}
                 {exibindoFormNova && (
                   <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
                     <h3 style={{ marginTop: 0, color: '#065f46' }}>Criar Questão</h3>
-                    <div style={{ backgroundColor: 'white', marginBottom: '15px' }}><ReactQuill theme="snow" value={novaQuestao.enunciado} onChange={(val) => setNovaQuestao({...novaQuestao, enunciado: val})} /></div>
-                    {Object.keys(novaQuestao.opcoes).map((letra) => (
-                      <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
-                        <strong>{letra})</strong>
-                        <input type="text" value={novaQuestao.opcoes[letra]} onChange={(e) => setNovaQuestao({...novaQuestao, opcoes: { ...novaQuestao.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
-                        {Object.keys(novaQuestao.opcoes).length > 2 && <button onClick={() => removerOpcaoEspecifica(letra, novaQuestao, setNovaQuestao)} style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>X</button>}
+                    
+                    {/* SELETOR DO TIPO DE QUESTÃO */}
+                    <div style={{ marginBottom: '15px', display: 'flex', gap: '20px', alignItems: 'center' }}>
+                      <strong style={{ color: '#065f46' }}>Tipo da Questão:</strong>
+                      <label style={{ cursor: 'pointer', fontWeight: 'bold', color: '#333' }}>
+                        <input type="radio" name="tipoQuestao" value="multipla" checked={novaQuestao.tipo === 'multipla'} onChange={() => setNovaQuestao({...novaQuestao, tipo: 'multipla'})} style={{ marginRight: '6px' }} />
+                        Múltipla Escolha
+                      </label>
+                      <label style={{ cursor: 'pointer', fontWeight: 'bold', color: '#333' }}>
+                        <input type="radio" name="tipoQuestao" value="discursiva" checked={novaQuestao.tipo === 'discursiva'} onChange={() => setNovaQuestao({...novaQuestao, tipo: 'discursiva'})} style={{ marginRight: '6px' }} />
+                        Discursiva (Texto Aberto)
+                      </label>
+                    </div>
+
+                    <div style={{ backgroundColor: 'white', marginBottom: '15px' }}>
+                      <ReactQuill theme="snow" value={novaQuestao.enunciado} onChange={(val) => setNovaQuestao({...novaQuestao, enunciado: val})} />
+                    </div>
+
+                    {/* SE FOR MÚLTIPLA ESCOLHA */}
+                    {novaQuestao.tipo === 'multipla' ? (
+                      <>
+                        {Object.keys(novaQuestao.opcoes).map((letra) => (
+                          <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
+                            <strong>{letra})</strong>
+                            <input type="text" value={novaQuestao.opcoes[letra]} onChange={(e) => setNovaQuestao({...novaQuestao, opcoes: { ...novaQuestao.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                            {Object.keys(novaQuestao.opcoes).length > 2 && <button onClick={() => removerOpcaoEspecifica(letra, novaQuestao, setNovaQuestao)} style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>X</button>}
+                          </div>
+                        ))}
+                        <button onClick={() => adicionarOpcao(novaQuestao, setNovaQuestao)} style={{ padding: '6px 12px', backgroundColor: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', marginTop: '10px', marginBottom: '20px' }}>+ Adicionar Alternativa</button>
+                      </>
+                    ) : (
+                      /* SE FOR DISCURSIVA */
+                      <div style={{ marginBottom: '20px' }}>
+                        <label style={{ display: 'block', fontWeight: 'bold', color: '#065f46', marginBottom: '6px', fontSize: '14px' }}>
+                          📝 Espelho de Resposta / Critérios de Correção (Visível apenas para o Professor):
+                        </label>
+                        <textarea 
+                          rows="3"
+                          placeholder="Digite aqui o gabarito de orientação ou pontos essenciais esperados na resposta do aluno..."
+                          value={novaQuestao.espelhoResposta}
+                          onChange={(e) => setNovaQuestao({...novaQuestao, espelhoResposta: e.target.value})}
+                          style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '14px', boxSizing: 'border-box' }}
+                        />
                       </div>
-                    ))}
-                    <button onClick={() => adicionarOpcao(novaQuestao, setNovaQuestao)} style={{ padding: '6px 12px', backgroundColor: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', marginTop: '10px', marginBottom: '20px' }}>+ Adicionar Alternativa</button>
+                    )}
+
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                       <div>
-                        <strong>Correta: </strong>
-                        <select value={novaQuestao.respostaCorreta} onChange={(e) => setNovaQuestao({...novaQuestao, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px', marginRight: '20px' }}>{Object.keys(novaQuestao.opcoes).map(letra => <option key={letra} value={letra}>{letra}</option>)}</select>
+                        {novaQuestao.tipo === 'multipla' && (
+                          <>
+                            <strong>Correta: </strong>
+                            <select value={novaQuestao.respostaCorreta} onChange={(e) => setNovaQuestao({...novaQuestao, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px', marginRight: '20px' }}>
+                              {Object.keys(novaQuestao.opcoes).map(letra => <option key={letra} value={letra}>{letra}</option>)}
+                            </select>
+                          </>
+                        )}
                         <strong>Vincular à Avaliação: </strong>
                         <select value={novaQuestao.avaliacaoId} onChange={(e) => setNovaQuestao({...novaQuestao, avaliacaoId: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>
-                          <option value="">-- Nenhuma (Avulsa) --</option>{avaliacoes.map(av => <option key={av.id} value={av.id}>{av.nome}</option>)}
+                          <option value="">-- Nenhuma (Avulsa) --</option>
+                          {avaliacoes.map(av => <option key={av.id} value={av.id}>{av.nome}</option>)}
                         </select>
                       </div>
                       <button onClick={salvarNovaQuestao} style={{ padding: '10px 20px', backgroundColor: '#059669', color: 'white', fontWeight: 'bold', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>💾 Salvar Questão</button>
@@ -483,19 +522,43 @@ function BancoQuestoes() {
                     <div key={q.id} style={{ border: '1px solid', borderColor: selecionadas.includes(q.id) ? '#4f46e5' : '#eee', padding: '20px', borderRadius: '8px', backgroundColor: selecionadas.includes(q.id) ? '#f5f7ff' : '#fafafa' }}>
                       {editandoId === q.id ? (
                         <div style={{ backgroundColor: 'white', padding: '15px', border: '2px solid #4f46e5', borderRadius: '8px' }}>
+                          
+                          <div style={{ marginBottom: '15px', display: 'flex', gap: '20px', alignItems: 'center' }}>
+                            <strong>Tipo:</strong>
+                            <label><input type="radio" name={`tipoEdit-${q.id}`} value="multipla" checked={(questaoEditada.tipo || 'multipla') === 'multipla'} onChange={() => setQuestaoEditada({...questaoEditada, tipo: 'multipla', opcoes: questaoEditada.opcoes || {A:'', B:''}})} /> Múltipla Escolha</label>
+                            <label><input type="radio" name={`tipoEdit-${q.id}`} value="discursiva" checked={questaoEditada.tipo === 'discursiva'} onChange={() => setQuestaoEditada({...questaoEditada, tipo: 'discursiva'})} /> Discursiva</label>
+                          </div>
+
                           <div style={{ marginBottom: '15px' }}><ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({...questaoEditada, enunciado: val})} /></div>
-                          {Object.keys(questaoEditada.opcoes).map((letra) => (
-                            <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
-                              <strong>{letra})</strong>
-                              <input type="text" value={questaoEditada.opcoes[letra]} onChange={(e) => setQuestaoEditada({...questaoEditada, opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
-                              {Object.keys(questaoEditada.opcoes).length > 2 && <button onClick={() => removerOpcaoEspecifica(letra, questaoEditada, setQuestaoEditada)} style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>X</button>}
+
+                          {questaoEditada.tipo !== 'discursiva' ? (
+                            <>
+                              {Object.keys(questaoEditada.opcoes || {}).map((letra) => (
+                                <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
+                                  <strong>{letra})</strong>
+                                  <input type="text" value={questaoEditada.opcoes[letra]} onChange={(e) => setQuestaoEditada({...questaoEditada, opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                                  {Object.keys(questaoEditada.opcoes).length > 2 && <button onClick={() => removerOpcaoEspecifica(letra, questaoEditada, setQuestaoEditada)} style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>X</button>}
+                                </div>
+                              ))}
+                              <button onClick={() => adicionarOpcao(questaoEditada, setQuestaoEditada)} style={{ padding: '6px 12px', backgroundColor: '#eef2ff', color: '#4f46e5', border: '1px solid #a5b4fc', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', marginTop: '10px', marginBottom: '15px' }}>+ Adicionar Alternativa</button>
+                            </>
+                          ) : (
+                            <div style={{ marginBottom: '15px' }}>
+                              <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', fontSize: '13px' }}>Espelho de Resposta:</label>
+                              <textarea rows="3" value={questaoEditada.espelhoResposta || ''} onChange={(e) => setQuestaoEditada({...questaoEditada, espelhoResposta: e.target.value})} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }} />
                             </div>
-                          ))}
-                          <button onClick={() => adicionarOpcao(questaoEditada, setQuestaoEditada)} style={{ padding: '6px 12px', backgroundColor: '#eef2ff', color: '#4f46e5', border: '1px solid #a5b4fc', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', marginTop: '10px', marginBottom: '15px' }}>+ Adicionar Alternativa</button>
-                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          )}
+
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
-                              <strong>Correta: </strong>
-                              <select value={questaoEditada.respostaCorreta} onChange={(e) => setQuestaoEditada({...questaoEditada, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>{Object.keys(questaoEditada.opcoes).map(letra => <option key={letra} value={letra}>{letra}</option>)}</select>
+                              {questaoEditada.tipo !== 'discursiva' && (
+                                <>
+                                  <strong>Correta: </strong>
+                                  <select value={questaoEditada.respostaCorreta || 'A'} onChange={(e) => setQuestaoEditada({...questaoEditada, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>
+                                    {Object.keys(questaoEditada.opcoes || {}).map(letra => <option key={letra} value={letra}>{letra}</option>)}
+                                  </select>
+                                </>
+                              )}
                             </div>
                             <div style={{ display: 'flex', gap: '10px' }}>
                               <button onClick={() => setEditandoId(null)} style={{ padding: '8px 16px', borderRadius: '4px', border: '1px solid #ccc', cursor: 'pointer' }}>Cancelar</button>
@@ -508,26 +571,40 @@ function BancoQuestoes() {
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                               <input type="checkbox" checked={selecionadas.includes(q.id)} onChange={() => alternarSelecao(q.id)} style={{ transform: 'scale(1.3)', cursor: 'pointer' }} />
-                              <span style={{ fontWeight: 'bold', color: '#555' }}>Questão {index + 1} {filtroAtual.tipo === 'todas' && q.avaliacaoNome && <span style={{ fontWeight: 'normal', fontSize: '12px', color: '#888', marginLeft: '10px' }}>(Origem: {q.avaliacaoNome})</span>}</span>
+                              <span style={{ fontWeight: 'bold', color: '#555' }}>
+                                Questão {index + 1} 
+                                <span style={{ marginLeft: '10px', fontSize: '12px', padding: '2px 8px', borderRadius: '4px', backgroundColor: q.tipo === 'discursiva' ? '#fef3c7' : '#e0e7ff', color: q.tipo === 'discursiva' ? '#b45309' : '#3730a3', fontWeight: 'bold' }}>
+                                  {q.tipo === 'discursiva' ? '✏️ Discursiva' : '🔘 Múltipla Escolha'}
+                                </span>
+                              </span>
                             </div>
                             <div style={{ display: 'flex', gap: '10px' }}>
                               <button onClick={() => iniciarEdicao(q)} style={{ backgroundColor: '#eef2ff', border: '1px solid #a5b4fc', color: '#4f46e5', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>✏️ Editar</button>
                               <button onClick={() => excluirQuestao(q.id)} style={{ backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#dc2626', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>🗑️ Excluir</button>
                             </div>
                           </div>
+
                           <div className="quill-content" style={{ marginBottom: '15px', fontSize: '16px', maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: q.enunciado }} />
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            {Object.entries(q.opcoes).map(([letra, texto]) => {
-                              const isCorreta = q.respostaCorreta === letra;
-                              return (
-                                <div key={letra} style={{ padding: '10px', borderRadius: '4px', border: '1px solid', borderColor: isCorreta ? '#34d399' : '#e5e7eb', backgroundColor: isCorreta ? '#ecfdf5' : '#fff', display: 'flex', gap: '10px' }}>
-                                  <strong style={{ color: isCorreta ? '#059669' : '#374151' }}>{letra})</strong>
-                                  <span style={{ color: isCorreta ? '#065f46' : '#111827' }}>{texto}</span>
-                                  {isCorreta && <span style={{ marginLeft: 'auto' }}>✅</span>}
-                                </div>
-                              );
-                            })}
-                          </div>
+
+                          {q.tipo === 'discursiva' ? (
+                            <div style={{ padding: '12px', backgroundColor: '#fefce8', border: '1px solid #fef08a', borderRadius: '6px', fontSize: '14px' }}>
+                              <strong style={{ color: '#854d0e', display: 'block', marginBottom: '4px' }}>Espelho de Resposta (Gabarito do Professor):</strong>
+                              <span style={{ color: '#713f12' }}>{q.espelhoResposta || 'Nenhum critério especificado.'}</span>
+                            </div>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              {Object.entries(q.opcoes || {}).map(([letra, texto]) => {
+                                const isCorreta = q.respostaCorreta === letra;
+                                return (
+                                  <div key={letra} style={{ padding: '10px', borderRadius: '4px', border: '1px solid', borderColor: isCorreta ? '#34d399' : '#e5e7eb', backgroundColor: isCorreta ? '#ecfdf5' : '#fff', display: 'flex', gap: '10px' }}>
+                                    <strong style={{ color: isCorreta ? '#059669' : '#374151' }}>{letra})</strong>
+                                    <span style={{ color: isCorreta ? '#065f46' : '#111827' }}>{texto}</span>
+                                    {isCorreta && <span style={{ marginLeft: 'auto' }}>✅</span>}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </>
                       )}
                     </div>

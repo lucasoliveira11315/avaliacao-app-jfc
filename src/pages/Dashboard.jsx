@@ -15,9 +15,11 @@ function Dashboard() {
   const navigate = useNavigate();
 
   // Estados da Inserção Manual
+  const [tipoManual, setTipoManual] = useState('multipla'); // 'multipla' ou 'discursiva'
   const [enunciado, setEnunciado] = useState('');
   const [opcoes, setOpcoes] = useState(['', '', '', '']); 
   const [indiceCorreta, setIndiceCorreta] = useState(0);
+  const [espelhoResposta, setEspelhoResposta] = useState('');
   const [statusManual, setStatusManual] = useState('');
 
   // Estados da IA
@@ -29,7 +31,7 @@ function Dashboard() {
   const [modeloSelecionado, setModeloSelecionado] = useState('');
   const [carregandoModelos, setCarregandoModelos] = useState(false);
 
-  // NOVOS ESTADOS: Gerenciamento da Avaliação
+  // Gerenciamento da Avaliação
   const [nomeAvaliacao, setNomeAvaliacao] = useState('');
   const [avaliacaoIdAtual, setAvaliacaoIdAtual] = useState(null);
 
@@ -82,25 +84,38 @@ function Dashboard() {
 
   const salvarQuestaoManual = async (e) => {
     e.preventDefault();
+    if (!enunciado.trim()) return alert("Digite o enunciado da questão.");
+
     setStatusManual('Salvando...');
-    const opcoesObjeto = opcoes.reduce((acc, texto, index) => {
-      acc[String.fromCharCode(65 + index)] = texto;
-      return acc;
-    }, {});
+
+    const isDiscursiva = tipoManual === 'discursiva';
+    const opcoesObjeto = isDiscursiva 
+      ? null 
+      : opcoes.reduce((acc, texto, index) => {
+          acc[String.fromCharCode(65 + index)] = texto;
+          return acc;
+        }, {});
 
     try {
       await addDoc(collection(db, "questoes"), {
+        tipo: tipoManual,
         enunciado, 
         opcoes: opcoesObjeto, 
-        respostaCorreta: String.fromCharCode(65 + Number(indiceCorreta)),
+        respostaCorreta: isDiscursiva ? null : String.fromCharCode(65 + Number(indiceCorreta)),
+        espelhoResposta: isDiscursiva ? espelhoResposta : '',
         professorId: usuario.uid, 
         dataCriacao: new Date(), 
         origem: 'manual'
       });
+
       setStatusManual('Questão salva com sucesso!');
-      setEnunciado(''); setOpcoes(['', '', '', '']); setIndiceCorreta(0);
+      setEnunciado(''); 
+      setOpcoes(['', '', '', '']); 
+      setIndiceCorreta(0);
+      setEspelhoResposta('');
     } catch (erro) {
-      console.error(erro); setStatusManual('Erro ao salvar.');
+      console.error(erro); 
+      setStatusManual('Erro ao salvar.');
     }
   };
 
@@ -109,12 +124,10 @@ function Dashboard() {
     const arquivo = e.target.files[0];
     if (arquivo) {
       setArquivoPdf(arquivo);
-      // Pega o nome do arquivo, tira o ".pdf" e já joga no campo Nome da Avaliação
       const nomeSemExtensao = arquivo.name.replace(/\.[^/.]+$/, "");
       setNomeAvaliacao(nomeSemExtensao);
-      setAvaliacaoIdAtual(null); // Reseta a avaliação caso esteja subindo um novo PDF
-      
-      setStatusIA(`Arquivo "${arquivo.name}" pronto para envio.`);
+      setAvaliacaoIdAtual(null);
+      setStatusIA(`Arquivo "${arquivo.name}" carregado e pronto.`);
     }
   };
 
@@ -169,20 +182,17 @@ function Dashboard() {
     }
   };
 
-  // --- NOVA FUNÇÃO: Criar Avaliação no Banco ---
   const criarAvaliacao = async () => {
     if (!nomeAvaliacao.trim()) {
       alert("Por favor, digite um nome para a avaliação.");
       return;
     }
     try {
-      // Cria a "pasta" da avaliação no banco
       const docRef = await addDoc(collection(db, "avaliacoes"), {
         nome: nomeAvaliacao,
         professorId: usuario.uid,
         dataCriacao: new Date()
       });
-      // Guarda o ID dessa avaliação para usar nas questões
       setAvaliacaoIdAtual(docRef.id);
       alert("✅ Avaliação registrada! Agora você pode salvar as questões nela.");
     } catch (erro) {
@@ -191,7 +201,6 @@ function Dashboard() {
     }
   };
 
-  // --- FUNÇÕES DE REVISÃO E EDIÇÃO ---
   const lidarComEdicaoQuestao = (indexQuestao, campo, valor, letraOpcao = null) => {
     const novasQuestoes = [...questoesExtraidas];
     if (letraOpcao) novasQuestoes[indexQuestao].opcoes[letraOpcao] = valor;
@@ -213,7 +222,6 @@ function Dashboard() {
   };
 
   const salvarQuestaoIndividual = async (indexQuestao, questao) => {
-    // TRAVA DE SEGURANÇA: Obriga a criar a avaliação antes
     if (!avaliacaoIdAtual) {
       alert("⚠️ Atenção: Por favor, salve o Nome da Avaliação (no topo da lista) antes de salvar as questões!");
       return;
@@ -221,11 +229,12 @@ function Dashboard() {
 
     try {
       await addDoc(collection(db, "questoes"), {
+        tipo: 'multipla',
         enunciado: questao.enunciado,
         opcoes: questao.opcoes,
         respostaCorreta: questao.respostaCorreta || 'A',
-        avaliacaoId: avaliacaoIdAtual, // <-- Vínculo com a Avaliação
-        avaliacaoNome: nomeAvaliacao,  // <-- Salvamos o nome junto para facilitar nas buscas depois
+        avaliacaoId: avaliacaoIdAtual,
+        avaliacaoNome: nomeAvaliacao,
         professorId: usuario.uid,
         dataCriacao: new Date(),
         origem: `ia_${modeloSelecionado}_individual`
@@ -247,10 +256,11 @@ function Dashboard() {
     try {
       for (const q of questoesExtraidas) {
         await addDoc(collection(db, "questoes"), {
+          tipo: 'multipla',
           enunciado: q.enunciado,
           opcoes: q.opcoes,
           respostaCorreta: q.respostaCorreta || 'A', 
-          avaliacaoId: avaliacaoIdAtual, // <-- Vínculo
+          avaliacaoId: avaliacaoIdAtual,
           avaliacaoNome: nomeAvaliacao,
           professorId: usuario.uid,
           dataCriacao: new Date(),
@@ -285,11 +295,11 @@ function Dashboard() {
               📚 Ver Banco de Questões
             </button>
             <button 
-    onClick={() => navigate('/turmas')} 
-    style={{ padding: '12px 20px', backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}
-  >
-    🏫 Gerenciar Turmas
-  </button>
+              onClick={() => navigate('/turmas')} 
+              style={{ padding: '8px 16px', backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer' }}
+            >
+              🏫 Gerenciar Turmas
+            </button>
             <button 
               onClick={lidarComLogout} 
               style={{ padding: '8px 16px', cursor: 'pointer', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px' }}
@@ -306,12 +316,32 @@ function Dashboard() {
           <hr style={{ margin: '20px 0' }}/>
 
           <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+            
             {/* IA */}
             <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#eef2ff', padding: '20px', borderRadius: '8px', border: '1px solid #c7d2fe' }}>
               <h2>🤖 Importar Prova (PDF)</h2>
-              <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <input type="file" accept="application/pdf" onChange={lidarComUploadPdf} />
+              <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 
+                {/* BOTÃO DE UPLOAD REFORMULADO E BONITO */}
+                <div style={{ border: '2px dashed #818cf8', backgroundColor: '#f5f7ff', padding: '20px 15px', borderRadius: '8px', textAlign: 'center', transition: 'all 0.2s' }}>
+                  <input 
+                    type="file" 
+                    id="upload-pdf-input"
+                    accept="application/pdf" 
+                    onChange={lidarComUploadPdf} 
+                    style={{ display: 'none' }}
+                  />
+                  <label htmlFor="upload-pdf-input" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '32px' }}>📁</span>
+                    <span style={{ fontWeight: 'bold', color: '#4f46e5', fontSize: '15px' }}>
+                      {arquivoPdf ? `Arquivo: ${arquivoPdf.name}` : 'Clique para selecionar a Prova em PDF'}
+                    </span>
+                    <span style={{ fontSize: '12px', color: '#6b7280' }}>
+                      {arquivoPdf ? '✅ PDF carregado. Clique para trocar de arquivo' : 'Suporta arquivos PDF de até 20MB'}
+                    </span>
+                  </label>
+                </div>
+
                 {carregandoModelos ? (
                   <p style={{ fontSize: '14px', color: '#555' }}>🔄 Buscando modelos...</p>
                 ) : (
@@ -330,28 +360,81 @@ function Dashboard() {
               </div>
             </div>
 
-            {/* MANUAL */}
+            {/* INSERÇÃO MANUAL */}
             <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px', border: '1px solid #ddd' }}>
               <h2>✍️ Inserção Manual</h2>
+              
               <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
+                
+                {/* SELETOR DE TIPO (OBJETIVA / SUBJETIVA) */}
+                <div style={{ display: 'flex', gap: '15px', alignItems: 'center', backgroundColor: '#fff', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
+                  <strong style={{ fontSize: '13px', color: '#475569' }}>Tipo de Questão:</strong>
+                  <label style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', color: '#1e293b' }}>
+                    <input 
+                      type="radio" 
+                      name="tipoManual" 
+                      value="multipla" 
+                      checked={tipoManual === 'multipla'} 
+                      onChange={() => setTipoManual('multipla')} 
+                      style={{ marginRight: '5px' }}
+                    />
+                    🔘 Múltipla Escolha
+                  </label>
+                  <label style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', color: '#1e293b' }}>
+                    <input 
+                      type="radio" 
+                      name="tipoManual" 
+                      value="discursiva" 
+                      checked={tipoManual === 'discursiva'} 
+                      onChange={() => setTipoManual('discursiva')} 
+                      style={{ marginRight: '5px' }}
+                    />
+                    ✏️ Subjetiva
+                  </label>
+                </div>
+
                 <div style={{ backgroundColor: 'white' }}>
                   <ReactQuill theme="snow" value={enunciado} onChange={setEnunciado} placeholder="Enunciado (Cole imagens aqui com Ctrl+V)" />
                 </div>
-                {opcoes.map((opcaoTexto, index) => {
-                  const letra = String.fromCharCode(65 + index);
-                  return (
-                    <div key={index} style={{ display: 'flex', gap: '5px' }}>
-                      <span style={{ padding: '8px', backgroundColor: '#eee', borderRadius: '4px', fontWeight: 'bold' }}>{letra}</span>
-                      <input type="text" required value={opcaoTexto} onChange={(e) => atualizarOpcao(index, e.target.value)} placeholder={`Opção ${letra}`} style={{ flex: 1, padding: '8px' }}/>
-                      <button type="button" onClick={() => removerOpcao(index)} style={{ padding: '8px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>X</button>
+
+                {tipoManual === 'multipla' ? (
+                  <>
+                    {opcoes.map((opcaoTexto, index) => {
+                      const letra = String.fromCharCode(65 + index);
+                      return (
+                        <div key={index} style={{ display: 'flex', gap: '5px' }}>
+                          <span style={{ padding: '8px', backgroundColor: '#eee', borderRadius: '4px', fontWeight: 'bold' }}>{letra}</span>
+                          <input type="text" required value={opcaoTexto} onChange={(e) => atualizarOpcao(index, e.target.value)} placeholder={`Opção ${letra}`} style={{ flex: 1, padding: '8px' }}/>
+                          <button type="button" onClick={() => removerOpcao(index)} style={{ padding: '8px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>X</button>
+                        </div>
+                      );
+                    })}
+                    <button type="button" onClick={adicionarOpcao} style={{ padding: '8px', backgroundColor: '#ddd', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>+ Adicionar Alternativa</button>
+                    <div>
+                      <strong style={{ fontSize: '13px', color: '#334155' }}>Alternativa Correta: </strong>
+                      <select value={indiceCorreta} onChange={(e) => setIndiceCorreta(Number(e.target.value))} style={{ padding: '5px', marginLeft: '5px' }}>
+                        {opcoes.map((_, index) => <option key={index} value={index}>{String.fromCharCode(65 + index)}</option>)}
+                      </select>
                     </div>
-                  )
-                })}
-                <button type="button" onClick={adicionarOpcao} style={{ padding: '8px', backgroundColor: '#ddd', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>+ Adicionar</button>
-                <select value={indiceCorreta} onChange={(e) => setIndiceCorreta(Number(e.target.value))} style={{ padding: '5px' }}>
-                  {opcoes.map((_, index) => <option key={index} value={index}>{String.fromCharCode(65 + index)}</option>)}
-                </select>
-                <button type="submit" style={{ padding: '12px', backgroundColor: '#4CAF50', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Salvar Manualmente</button>
+                  </>
+                ) : (
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 'bold', fontSize: '13px', color: '#475569', marginBottom: '4px' }}>
+                      Espelho de Resposta / Critérios de Correção (Visível para o Professor):
+                    </label>
+                    <textarea
+                      rows="3"
+                      placeholder="Instruções ou pontos essenciais esperados na resposta..."
+                      value={espelhoResposta}
+                      onChange={(e) => setEspelhoResposta(e.target.value)}
+                      style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                )}
+
+                <button type="submit" style={{ padding: '12px', backgroundColor: '#4CAF50', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginTop: '10px' }}>
+                  Salvar Manualmente
+                </button>
                 {statusManual && <p style={{ textAlign: 'center', color: statusManual.includes('sucesso') ? 'green' : 'red', fontSize: '14px' }}>{statusManual}</p>}
               </form>
             </div>
@@ -361,7 +444,6 @@ function Dashboard() {
           {questoesExtraidas.length > 0 && (
             <div style={{ marginTop: '30px', backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ccc' }}>
               
-              {/* --- NOVO BLOCO: NOME DA AVALIAÇÃO --- */}
               <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '15px', borderRadius: '8px', marginBottom: '20px' }}>
                 <h3 style={{ margin: '0 0 10px 0', color: '#166534' }}>📁 Vincular a uma Avaliação</h3>
                 <div style={{ display: 'flex', gap: '10px' }}>
@@ -370,7 +452,7 @@ function Dashboard() {
                     value={nomeAvaliacao} 
                     onChange={(e) => setNomeAvaliacao(e.target.value)} 
                     placeholder="Ex: Avaliação de Funções - 1º Bimestre"
-                    disabled={avaliacaoIdAtual !== null} // Desabilita o input se já salvou
+                    disabled={avaliacaoIdAtual !== null}
                     style={{ flex: 1, padding: '10px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '16px' }}
                   />
                   {avaliacaoIdAtual ? (
@@ -385,7 +467,6 @@ function Dashboard() {
                 </div>
                 {!avaliacaoIdAtual && <p style={{ margin: '5px 0 0 0', fontSize: '13px', color: '#d97706' }}>⚠️ Salve o nome da avaliação antes de começar a enviar as questões para o banco.</p>}
               </div>
-              {/* ----------------------------------- */}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
                 <h2 style={{ margin: 0 }}>📝 Revisão e Edição (Faltam: {questoesExtraidas.length})</h2>

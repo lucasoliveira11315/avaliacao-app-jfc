@@ -23,8 +23,7 @@ function Prova() {
   const [respostasAluno, setRespostasAluno] = useState({});
   const [questaoAtual, setQuestaoAtual] = useState(0); 
 
-  // TEMPO RESTANTE (CRONÔMETRO)
-  const [tempoRestante, setTempoRestante] = useState(null); // em segundos
+  const [tempoRestante, setTempoRestante] = useState(null);
 
   // ESTADOS ANTI-COLA
   const [eventosAntiCola, setEventosAntiCola] = useState([]);
@@ -57,7 +56,6 @@ function Prova() {
       const dadosAvaliacao = { id: docSnap.id, ...docSnap.data() };
       if (!dadosAvaliacao.limiteAlertas) dadosAvaliacao.limiteAlertas = 3; 
 
-      // CHECAGEM DE AGENDAMENTO (DATA/HORA INÍCIO E FIM)
       const agora = new Date();
       if (dadosAvaliacao.dataInicio && agora < new Date(dadosAvaliacao.dataInicio)) {
         const dataInicioFmt = new Date(dadosAvaliacao.dataInicio).toLocaleString('pt-BR');
@@ -75,25 +73,21 @@ function Prova() {
 
       setAvaliacao(dadosAvaliacao);
 
-      // CARREGA E PROCESSA QUESTÕES
       const q = query(collection(db, "questoes"), where("avaliacaoId", "==", id));
       const querySnapshot = await getDocs(q);
       let listaQuestoes = [];
       querySnapshot.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
 
-      // EMBARALHAR QUESTÕES SE CONFIGURADO
       if (dadosAvaliacao.embaralharQuestoes) {
         listaQuestoes = embaralharArray(listaQuestoes);
       }
 
-      // EMBARALHAR ALTERNATIVAS (A, B, C, D) SE CONFIGURADO
       if (dadosAvaliacao.embaralharOpcoes) {
-        listaQuestoes = listaQuestoes.map(embaralharOpcoesDaQuestao);
+        listaQuestoes = listaQuestoes.map(q => q.tipo === 'discursiva' ? q : embaralharOpcoesDaQuestao(q));
       }
 
       setQuestoes(listaQuestoes);
 
-      // CARREGA TURMAS
       if (dadosAvaliacao.professorId) {
         const qTurmas = query(collection(db, "turmas"), where("professorId", "==", dadosAvaliacao.professorId));
         const snapTurmas = await getDocs(qTurmas);
@@ -110,7 +104,6 @@ function Prova() {
     }
   };
 
-  // FUNÇÕES AUXILIARES DE EMBARALHAMENTO
   const embaralharArray = (arr) => {
     const copiador = [...arr];
     for (let i = copiador.length - 1; i > 0; i--) {
@@ -122,7 +115,7 @@ function Prova() {
 
   const embaralharOpcoesDaQuestao = (q) => {
     if (!q.opcoes) return q;
-    const entradas = Object.entries(q.opcoes); // [['A', 'textoA'], ['B', 'textoB'], ...]
+    const entradas = Object.entries(q.opcoes);
     const textoCorreto = q.opcoes[q.respostaCorreta];
 
     const entradasEmbaralhadas = embaralharArray(entradas);
@@ -138,32 +131,24 @@ function Prova() {
       }
     });
 
-    return {
-      ...q,
-      opcoes: novasOpcoes,
-      respostaCorreta: novaRespostaCorreta
-    };
+    return { ...q, opcoes: novasOpcoes, respostaCorreta: novaRespostaCorreta };
   };
 
-  // EFEITO DO CRONÔMETRO
   useEffect(() => {
     if (etapa !== 'prova' || !avaliacao?.tempoLimite || avaliacao.tempoLimite <= 0) return;
 
     if (tempoRestante === null) {
-      setTempoRestante(avaliacao.tempoLimite * 60); // Converte minutos para segundos
+      setTempoRestante(avaliacao.tempoLimite * 60);
       return;
     }
 
     if (tempoRestante <= 0) {
-      alert("⏰ O tempo limite para a realização da prova esgotou! Suas respostas serão enviadas automaticamente.");
+      alert("⏰ O tempo limite esgotou! Suas respostas serão enviadas automaticamente.");
       finalizarProva();
       return;
     }
 
-    const timer = setInterval(() => {
-      setTempoRestante(prev => prev - 1);
-    }, 1000);
-
+    const timer = setInterval(() => { setTempoRestante(prev => prev - 1); }, 1000);
     return () => clearInterval(timer);
   }, [etapa, tempoRestante, avaliacao]);
 
@@ -191,16 +176,13 @@ function Prova() {
         const novoTotal = prevAlertas + 1;
         
         setEventosAntiCola(prev => [...prev, {
-          tipo,
-          descricao,
-          horario: new Date().toLocaleTimeString(),
-          alertaNumero: novoTotal
+          tipo, descricao, horario: new Date().toLocaleTimeString(), alertaNumero: novoTotal
         }]);
 
         mostrarToast(`⚠️ AVISO ${novoTotal}/${limite}: ${tipo}`);
 
         if (novoTotal >= limite) {
-          alert(`Você atingiu o limite de ${limite} infrações. A prova será reiniciada e suas respostas perdidas.`);
+          alert(`Você atingiu o limite de ${limite} infrações. A prova será reiniciada.`);
           window.location.reload();
         } else {
           setTelaBloqueada(true);
@@ -211,19 +193,9 @@ function Prova() {
       });
     };
 
-    const handleVisibility = () => {
-      if (document.hidden) registrarInfracao("Troca de Aba", "O estudante minimizou o navegador ou trocou de aba.");
-    };
-
-    const handleBlur = () => {
-      registrarInfracao("Perda de Foco", "A janela da prova perdeu o foco. Possível uso de outro aplicativo.");
-    };
-
-    const handleFullscreen = () => {
-      if (!document.fullscreenElement && !provaFinalizadaRef.current) {
-        registrarInfracao("Saída da Tela Cheia", "O estudante saiu do modo de tela cheia obrigatório.");
-      }
-    };
+    const handleVisibility = () => { if (document.hidden) registrarInfracao("Troca de Aba", "O estudante minimizou o navegador ou trocou de aba."); };
+    const handleBlur = () => { registrarInfracao("Perda de Foco", "A janela da prova perdeu o foco. Possível uso de outro aplicativo."); };
+    const handleFullscreen = () => { if (!document.fullscreenElement && !provaFinalizadaRef.current) registrarInfracao("Saída da Tela Cheia", "O estudante saiu do modo de tela cheia obrigatório."); };
 
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("blur", handleBlur);
@@ -246,7 +218,7 @@ function Prova() {
       if (elem.requestFullscreen) await elem.requestFullscreen();
       else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen();
     } catch (e) {
-      console.log("Navegador bloqueou tela cheia ou não tem suporte nativo.");
+      console.log("Navegador bloqueou tela cheia.");
     }
     setEtapa('prova');
   };
@@ -264,10 +236,7 @@ function Prova() {
 
   const submeterIdentificacao = async (e) => {
     e.preventDefault();
-
-    if (!turmaSelecionada.trim()) {
-      return alert("Por favor, selecione ou informe sua turma.");
-    }
+    if (!turmaSelecionada.trim()) return alert("Por favor, selecione ou informe sua turma.");
 
     if (avaliacao.modoAcesso === 'livre') {
       if (alunoNome.trim().length < 3) return alert("Por favor, digite seu nome completo.");
@@ -286,8 +255,8 @@ function Prova() {
     }
   };
 
-  const marcarResposta = (questaoId, letra) => {
-    setRespostasAluno({ ...respostasAluno, [questaoId]: letra });
+  const marcarResposta = (questaoId, valor) => {
+    setRespostasAluno({ ...respostasAluno, [questaoId]: valor });
   };
 
   const irParaAnterior = () => { if (questaoAtual > 0) setQuestaoAtual(questaoAtual - 1); };
@@ -314,11 +283,16 @@ function Prova() {
       }
 
       let acertosCount = 0;
+      let temDiscursiva = false;
+
       questoes.forEach((q) => {
-        if (respostasAluno[q.id] === q.respostaCorreta) {
+        if (q.tipo === 'discursiva') {
+          temDiscursiva = true;
+        } else if (respostasAluno[q.id] === q.respostaCorreta) {
           acertosCount++;
         }
       });
+
       const notaCalculada = questoes.length > 0 ? Number(((acertosCount / questoes.length) * 10).toFixed(1)) : 0;
 
       await addDoc(collection(db, "submissoes"), {
@@ -332,6 +306,7 @@ function Prova() {
         acertos: acertosCount,
         totalQuestoes: questoes.length,
         nota: notaCalculada,
+        statusCorrecao: temDiscursiva ? 'pendente' : 'corrigido',
         relatorioAntiCola: {
           totalInfracoes: alertas,
           eventos: eventosAntiCola
@@ -368,10 +343,9 @@ function Prova() {
           <h1 style={{ color: '#ef4444', marginBottom: '10px' }}>ATENÇÃO: Ação Bloqueada!</h1>
           <p style={{ fontSize: '20px', marginBottom: '10px' }}>Você saiu da tela cheia ou tirou o foco da aba da prova.</p>
           <p style={{ fontSize: '18px', color: '#fca5a5', marginBottom: '40px' }}>
-            Esta é a sua infração <strong>{alertas} de {avaliacao.limiteAlertas}</strong> permitidas. <br/> 
-            Se atingir o limite, a prova será reiniciada.
+            Esta é a sua infração <strong>{alertas} de {avaliacao.limiteAlertas}</strong> permitidas.
           </p>
-          <button onClick={reativarProva} style={{ padding: '18px 40px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '8px', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 10px rgba(59, 130, 246, 0.4)' }}>
+          <button onClick={reativarProva} style={{ padding: '18px 40px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '8px', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' }}>
             Voltar para a Prova em Tela Cheia
           </button>
         </div>
@@ -381,42 +355,27 @@ function Prova() {
         * { box-sizing: border-box; }
         .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; overflow-x: hidden; color: #333; }
         .quill-content img { max-width: 100%; height: auto; display: block; margin-top: 10px; border-radius: 4px; }
-        
         .layout-prova { display: flex; gap: 20px; align-items: flex-start; max-width: 1200px; margin: 0 auto; position: relative; }
         .coluna-mapa { flex: 0 0 280px; background-color: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); position: sticky; top: 20px; }
         .coluna-questao { flex: 1; min-width: 0; background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
         .grid-mapa { display: grid; grid-template-columns: repeat(auto-fill, minmax(45px, 1fr)); gap: 10px; }
-        
         .botoes-navegacao { display: flex; justify-content: space-between; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; }
         .botao-nav { padding: 12px 24px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px; min-width: 120px; }
         .botao-anterior { background-color: #e5e7eb; color: #374151; }
         .botao-anterior:disabled { background-color: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
         .botao-avancar { background-color: #4f46e5; color: white; }
         .botao-finalizar { background-color: #10b981; color: white; }
-        
         @media (max-width: 768px) {
           body { margin: 0; padding-bottom: 80px; }
           .layout-prova { flex-direction: column; gap: 0; }
-          
           .coluna-mapa { flex: none; width: 100%; position: sticky; top: 0; z-index: 100; padding: 10px 15px; border-radius: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
           .grid-mapa { display: flex; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
-          .grid-mapa::-webkit-scrollbar { display: none; }
           .grid-mapa button { flex: 0 0 40px; height: 40px; font-size: 14px; } 
-          
           .legenda-mapa, .botao-enviar-mapa { display: none; }
           .titulo-mapa { font-size: 14px; margin-bottom: 8px !important; }
-          
           .coluna-questao { width: 100%; padding: 20px 15px; border-radius: 0; box-shadow: none; }
-          
           .botoes-navegacao { position: fixed; bottom: 0; left: 0; width: 100%; background: white; padding: 15px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); z-index: 100; margin-top: 0 !important; border-top: none !important; }
           .botao-nav { padding: 14px; font-size: 16px; flex: 1; margin: 0 5px; min-width: auto; }
-        }
-
-        @media print {
-          .btn-no-print { display: none !important; }
-          body { background-color: white !important; padding: 0 !important; }
-          .layout-prova, .coluna-questao { box-shadow: none !important; border: none !important; padding: 0 !important; }
-          .quill-content img { max-width: 100% !important; page-break-inside: avoid; }
         }
       `}</style>
 
@@ -431,7 +390,6 @@ function Prova() {
           )}
         </div>
 
-        {/* CRONÔMETRO NO CABEÇALHO */}
         {etapa === 'prova' && avaliacao.tempoLimite > 0 && (
           <div style={{ padding: '8px 16px', borderRadius: '8px', backgroundColor: tempoRestante <= 300 ? '#fef2f2' : '#f0fdf4', border: '2px solid', borderColor: tempoRestante <= 300 ? '#ef4444' : '#22c55e', color: tempoRestante <= 300 ? '#b91c1c' : '#15803d', fontWeight: 'bold', fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span>⏱️ Tempo Restante:</span>
@@ -445,7 +403,6 @@ function Prova() {
         {(etapa === 'acesso' || etapa === 'finalizada') && (
           <div>
             
-            {/* ETAPA DE ACESSO */}
             {etapa === 'acesso' && (
               <div style={{ maxWidth: '600px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', textAlign: 'center' }}>
                 <h2 style={{ color: '#4f46e5', marginBottom: '20px' }}>Identificação do Estudante</h2>
@@ -458,46 +415,23 @@ function Prova() {
                     </label>
                     
                     {turmas.length > 0 ? (
-                      <select 
-                        value={turmaSelecionada} 
-                        onChange={(e) => setTurmaSelecionada(e.target.value)}
-                        required
-                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', backgroundColor: '#fff', color: '#1f2937' }}
-                      >
+                      <select value={turmaSelecionada} onChange={(e) => setTurmaSelecionada(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', backgroundColor: '#fff', color: '#1f2937' }}>
                         <option value="">-- Selecione sua Turma --</option>
-                        {turmas.map(t => (
-                          <option key={t.id} value={t.nome}>{t.nome}</option>
-                        ))}
+                        {turmas.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
                       </select>
                     ) : (
-                      <input 
-                        type="text" 
-                        placeholder="Digite sua Turma (ex: 3º Ano A)" 
-                        value={turmaSelecionada} 
-                        onChange={(e) => setTurmaSelecionada(e.target.value)}
-                        required 
-                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} 
-                      />
+                      <input type="text" placeholder="Digite sua Turma (ex: 3º Ano A)" value={turmaSelecionada} onChange={(e) => setTurmaSelecionada(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
                     )}
                   </div>
 
-                  {avaliacao.modoAcesso === 'livre' && (
+                  {avaliacao.modoAcesso === 'livre' ? (
                     <div>
                       <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
                         👤 Nome Completo: <span style={{ color: '#ef4444' }}>*</span>
                       </label>
-                      <input 
-                        type="text" 
-                        placeholder="Digite seu Nome Completo" 
-                        value={alunoNome} 
-                        onChange={(e) => setAlunoNome(e.target.value)} 
-                        required 
-                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} 
-                      />
+                      <input type="text" placeholder="Digite seu Nome Completo" value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
                     </div>
-                  )}
-
-                  {avaliacao.modoAcesso === 'restrito' && (
+                  ) : (
                     <div>
                       {usuarioLogado ? (
                         <div style={{ backgroundColor: '#f0fdf4', padding: '12px', borderRadius: '6px', border: '1px solid #bbf7d0', color: '#166534', fontWeight: 'bold', fontSize: '14px' }}>
@@ -505,14 +439,8 @@ function Prova() {
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                          <div>
-                            <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>E-mail:</label>
-                            <input type="email" placeholder="Seu E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
-                          </div>
-                          <div>
-                            <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>Senha:</label>
-                            <input type="password" placeholder="Sua Senha" value={senha} onChange={(e) => setSenha(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
-                          </div>
+                          <input type="email" placeholder="Seu E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
+                          <input type="password" placeholder="Sua Senha" value={senha} onChange={(e) => setSenha(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
                         </div>
                       )}
                     </div>
@@ -520,7 +448,7 @@ function Prova() {
 
                   {avaliacao.tempoLimite > 0 && (
                     <div style={{ backgroundColor: '#eff6ff', padding: '12px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: '13px' }}>
-                      ⏱️ <strong>Atenção:</strong> Esta prova possui um tempo limite de <strong>{avaliacao.tempoLimite} minutos</strong>.
+                      ⏱️ <strong>Atenção:</strong> Esta prova possui tempo limite de <strong>{avaliacao.tempoLimite} minutos</strong>.
                     </div>
                   )}
 
@@ -529,19 +457,48 @@ function Prova() {
                   </button>
                 </form>
 
-                <p style={{ color: '#ef4444', fontSize: '13px', marginTop: '15px', fontWeight: 'bold' }}>⚠️ O modo tela cheia é obrigatório. Não minimize ou saia da página.</p>
+                <p style={{ color: '#ef4444', fontSize: '13px', marginTop: '15px', fontWeight: 'bold' }}>⚠️ O modo tela cheia é obrigatório.</p>
               </div>
             )}
 
-            {/* TELA DE RESULTADO */}
+            {/* TELA DE RESULTADO APÓS ENVIAR */}
             {etapa === 'finalizada' && (() => {
+              if (avaliacao.exibirGabarito === false) {
+                return (
+                  <div style={{ maxWidth: '650px', margin: '40px auto', backgroundColor: 'white', padding: '40px', borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+                    <div style={{ fontSize: '60px', marginBottom: '15px' }}>🎉</div>
+                    <h2 style={{ color: '#10b981', marginTop: 0, fontSize: '26px' }}>Prova Enviada com Sucesso!</h2>
+                    <p style={{ color: '#4b5563', fontSize: '16px', lineHeight: '1.6', marginBottom: '25px' }}>
+                      Sua avaliação foi registrada no sistema. Por decisão do professor, as notas e a correção detalhada serão disponibilizadas após o encerramento do prazo geral da avaliação.
+                    </p>
+                    <div style={{ backgroundColor: '#f3f4f6', padding: '15px', borderRadius: '8px', color: '#6b7280', fontSize: '14px' }}>
+                      Você já pode fechar esta página com segurança.
+                    </div>
+                  </div>
+                );
+              }
+
               const total = questoes.length;
               let acertosCount = 0;
+              let errosCount = 0;
+              let discursivasCount = 0;
+
               questoes.forEach((q) => {
-                if (respostasAluno[q.id] === q.respostaCorreta) acertosCount++;
+                const resp = respostasAluno[q.id];
+                if (q.tipo === 'discursiva') {
+                  discursivasCount++;
+                } else if (resp === q.respostaCorreta) {
+                  acertosCount++;
+                } else if (resp) {
+                  errosCount++;
+                }
               });
+
+              const totalObjetivas = total - discursivasCount;
+              const percentual = totalObjetivas > 0 
+                ? Math.round((acertosCount / totalObjetivas) * 100) 
+                : (total > 0 ? Math.round((acertosCount / total) * 100) : 0);
               const notaCalculada = total > 0 ? ((acertosCount / total) * 10).toFixed(1) : '0.0';
-              const percentual = total > 0 ? Math.round((acertosCount / total) * 100) : 0;
 
               return (
                 <div style={{ maxWidth: '850px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
@@ -549,9 +506,7 @@ function Prova() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', flexWrap: 'wrap', gap: '15px' }}>
                     <div>
                       <h2 style={{ color: '#10b981', margin: '0 0 5px 0', fontSize: '26px' }}>🎉 Prova Enviada com Sucesso!</h2>
-                      <p style={{ color: '#4b5563', fontSize: '15px', margin: 0 }}>
-                        Confira abaixo o resumo de desempenho, relatório de monitoramento e o gabarito.
-                      </p>
+                      <p style={{ color: '#4b5563', fontSize: '15px', margin: 0 }}>Confira abaixo seu resumo de desempenho, relatório e gabarito.</p>
                     </div>
 
                     <button onClick={() => window.print()} className="btn-no-print" style={{ padding: '10px 18px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(79, 70, 229, 0.3)' }}>
@@ -559,9 +514,10 @@ function Prova() {
                     </button>
                   </div>
 
+                  {/* CARDS DE RESUMO (NOTA, CERTA/ERRADAS, RENDIMENTO) */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px', marginBottom: '30px' }}>
                     <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
-                      <span style={{ fontSize: '13px', color: '#166534', fontWeight: 'bold' }}>Sua Nota</span>
+                      <span style={{ fontSize: '13px', color: '#166534', fontWeight: 'bold' }}>Sua Nota {discursivasCount > 0 && '(Parcial)'}</span>
                       <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#15803d', marginTop: '4px' }}>
                         {notaCalculada} <span style={{ fontSize: '16px', color: '#166534', fontWeight: 'normal' }}>/ 10</span>
                       </div>
@@ -577,12 +533,12 @@ function Prova() {
                     <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
                       <span style={{ fontSize: '13px', color: '#991b1b', fontWeight: 'bold' }}>Erros</span>
                       <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#b91c1c', marginTop: '4px' }}>
-                        {total - acertosCount}
+                        {errosCount}
                       </div>
                     </div>
 
                     <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
-                      <span style={{ fontSize: '13px', color: '#475569', fontWeight: 'bold' }}>Aproveitamento</span>
+                      <span style={{ fontSize: '13px', color: '#475569', fontWeight: 'bold' }}>Rendimento</span>
                       <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#334155', marginTop: '4px' }}>
                         {percentual}%
                       </div>
@@ -590,7 +546,7 @@ function Prova() {
                   </div>
 
                   {/* TABELA DE DESEMPENHO RÁPIDO */}
-                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '8px', marginTop: '30px', marginBottom: '15px', fontSize: '18px' }}>
+                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '8px', marginTop: '20px', marginBottom: '15px', fontSize: '18px' }}>
                     📊 Tabela de Desempenho Rápido
                   </h3>
                   <div style={{ overflowX: 'auto', marginBottom: '30px' }}>
@@ -598,22 +554,31 @@ function Prova() {
                       <thead>
                         <tr style={{ backgroundColor: '#f3f4f6', borderBottom: '2px solid #e5e7eb' }}>
                           <th style={{ padding: '10px', color: '#374151' }}>Questão</th>
+                          <th style={{ padding: '10px', color: '#374151' }}>Tipo</th>
                           <th style={{ padding: '10px', color: '#374151' }}>Sua Resposta</th>
-                          <th style={{ padding: '10px', color: '#374151' }}>Gabarito</th>
+                          <th style={{ padding: '10px', color: '#374151' }}>Gabarito / Esperado</th>
                           <th style={{ padding: '10px', color: '#374151' }}>Resultado</th>
                         </tr>
                       </thead>
                       <tbody>
                         {questoes.map((q, idx) => {
                           const resp = respostasAluno[q.id];
-                          const acertou = resp === q.respostaCorreta;
+                          const isDiscursiva = q.tipo === 'discursiva';
+                          const acertou = !isDiscursiva && resp === q.respostaCorreta;
                           return (
-                            <tr key={q.id} style={{ borderBottom: '1px solid #e5e7eb', backgroundColor: acertou ? '#f0fdf4' : (resp ? '#fef2f2' : '#fff7ed') }}>
+                            <tr key={q.id} style={{ borderBottom: '1px solid #e5e7eb', backgroundColor: isDiscursiva ? '#fefce8' : (acertou ? '#f0fdf4' : (resp ? '#fef2f2' : '#fff7ed')) }}>
                               <td style={{ padding: '10px', fontWeight: 'bold' }}>Questão {idx + 1}</td>
-                              <td style={{ padding: '10px', fontWeight: 'bold', color: resp ? '#1f2937' : '#9ca3af' }}>{resp || 'Sem resposta'}</td>
-                              <td style={{ padding: '10px', fontWeight: 'bold', color: '#15803d' }}>{q.respostaCorreta}</td>
-                              <td style={{ padding: '10px', fontWeight: 'bold', color: acertou ? '#15803d' : (resp ? '#b91c1c' : '#c2410c') }}>
-                                {acertou ? '✅ Acertou' : (resp ? '❌ Errou' : '⚠️ Em branco')}
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: isDiscursiva ? '#b45309' : '#4338ca' }}>
+                                {isDiscursiva ? '✏️ Subjetiva' : '🔘 Objetiva'}
+                              </td>
+                              <td style={{ padding: '10px', color: resp ? '#1f2937' : '#9ca3af', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {resp || 'Sem resposta'}
+                              </td>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: '#15803d', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {isDiscursiva ? (q.espelhoResposta || 'Correção do Professor') : q.respostaCorreta}
+                              </td>
+                              <td style={{ padding: '10px', fontWeight: 'bold', color: isDiscursiva ? '#b45309' : (acertou ? '#15803d' : (resp ? '#b91c1c' : '#c2410c')) }}>
+                                {isDiscursiva ? '⏳ Aguardando Correção' : (acertou ? '✅ Acertou' : (resp ? '❌ Errou' : '⚠️ Em branco'))}
                               </td>
                             </tr>
                           );
@@ -622,7 +587,7 @@ function Prova() {
                     </table>
                   </div>
 
-                  {/* TABELA ANTI-COLA */}
+                  {/* RELATÓRIO ANTI-COLA */}
                   <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '8px', marginTop: '30px', marginBottom: '15px', fontSize: '18px' }}>
                     🛡️ Relatório de Monitoramento (Anti-Cola)
                   </h3>
@@ -656,59 +621,59 @@ function Prova() {
                   )}
 
                   {/* CORREÇÃO DETALHADA */}
-                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '12px', marginBottom: '20px', fontSize: '18px' }}>
-                    📝 Correção Detalhada e Gabarito
+                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '8px', marginTop: '20px', marginBottom: '15px', fontSize: '18px' }}>
+                    📝 Correção e Respostas Registradas
                   </h3>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                     {questoes.map((q, idx) => {
                       const respostaDada = respostasAluno[q.id];
-                      const acertou = respostaDada === q.respostaCorreta;
-                      const respondeu = !!respostaDada;
+                      const isDiscursiva = q.tipo === 'discursiva';
+                      const acertou = !isDiscursiva && respostaDada === q.respostaCorreta;
 
                       return (
-                        <div key={q.id} style={{ border: '1px solid', borderColor: acertou ? '#86efac' : (respondeu ? '#fca5a5' : '#fdba74'), borderRadius: '10px', padding: '20px', backgroundColor: acertou ? '#f0fdf4' : (respondeu ? '#fef2f2' : '#fff7ed') }}>
+                        <div key={q.id} style={{ border: '1px solid', borderColor: isDiscursiva ? '#fcd34d' : (acertou ? '#86efac' : '#fca5a5'), borderRadius: '10px', padding: '20px', backgroundColor: isDiscursiva ? '#fefce8' : (acertou ? '#f0fdf4' : '#fef2f2') }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                            <strong style={{ fontSize: '16px', color: '#1f2937' }}>Questão {idx + 1}</strong>
-                            {acertou ? (
+                            <strong style={{ fontSize: '16px', color: '#1f2937' }}>Questão {idx + 1} ({isDiscursiva ? 'Subjetiva' : 'Múltipla Escolha'})</strong>
+                            {isDiscursiva ? (
+                              <span style={{ backgroundColor: '#fef3c7', color: '#b45309', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>⏳ Aguardando Correção</span>
+                            ) : acertou ? (
                               <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>✅ Acertou</span>
-                            ) : respondeu ? (
-                              <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>❌ Errou</span>
                             ) : (
-                              <span style={{ backgroundColor: '#ffedd5', color: '#c2410c', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>⚠️ Não respondida</span>
+                              <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>❌ Errou</span>
                             )}
                           </div>
 
                           <div className="quill-content" style={{ fontSize: '16px', marginBottom: '15px' }} dangerouslySetInnerHTML={{ __html: q.enunciado }} />
 
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            {Object.entries(q.opcoes).map(([letra, texto]) => {
-                              const isCorreta = q.respostaCorreta === letra;
-                              const isEscolhidaPeloAluno = respostaDada === letra;
+                          {isDiscursiva ? (
+                            <div style={{ padding: '12px', backgroundColor: 'white', borderRadius: '6px', border: '1px solid #fde68a' }}>
+                              <strong style={{ display: 'block', color: '#92400e', marginBottom: '4px', fontSize: '13px' }}>Sua Resposta:</strong>
+                              <p style={{ margin: 0, color: '#1f2937', whiteSpace: 'pre-wrap', fontSize: '15px' }}>{respostaDada || 'Sem resposta enviada.'}</p>
+                            </div>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              {Object.entries(q.opcoes || {}).map(([letra, texto]) => {
+                                const isCorreta = q.respostaCorreta === letra;
+                                const isEscolhida = respostaDada === letra;
 
-                              let borderColor = '#e5e7eb';
-                              let bgColor = '#ffffff';
-                              let badge = null;
+                                let borderColor = '#e5e7eb';
+                                let bgColor = '#ffffff';
+                                let badge = null;
 
-                              if (isCorreta) {
-                                borderColor = '#22c55e';
-                                bgColor = '#f0fdf4';
-                                badge = <span style={{ marginLeft: 'auto', fontSize: '12px', fontWeight: 'bold', color: '#15803d' }}>✅ Gabarito</span>;
-                              } else if (isEscolhidaPeloAluno && !isCorreta) {
-                                borderColor = '#ef4444';
-                                bgColor = '#fef2f2';
-                                badge = <span style={{ marginLeft: 'auto', fontSize: '12px', fontWeight: 'bold', color: '#b91c1c' }}>❌ Sua escolha</span>;
-                              }
+                                if (isCorreta) { borderColor = '#22c55e'; bgColor = '#f0fdf4'; badge = <span style={{ marginLeft: 'auto', fontSize: '12px', fontWeight: 'bold', color: '#15803d' }}>✅ Gabarito</span>; } 
+                                else if (isEscolhida) { borderColor = '#ef4444'; bgColor = '#fef2f2'; badge = <span style={{ marginLeft: 'auto', fontSize: '12px', fontWeight: 'bold', color: '#b91c1c' }}>❌ Sua escolha</span>; }
 
-                              return (
-                                <div key={letra} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderRadius: '6px', border: `1px solid ${borderColor}`, backgroundColor: bgColor, fontSize: '15px' }}>
-                                  <strong style={{ color: isCorreta ? '#15803d' : (isEscolhidaPeloAluno ? '#b91c1c' : '#4b5563') }}>{letra})</strong>
-                                  <span style={{ color: '#1f2937' }}>{texto}</span>
-                                  {badge}
-                                </div>
-                              );
-                            })}
-                          </div>
+                                return (
+                                  <div key={letra} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderRadius: '6px', border: `1px solid ${borderColor}`, backgroundColor: bgColor, fontSize: '15px' }}>
+                                    <strong>{letra})</strong>
+                                    <span>{texto}</span>
+                                    {badge}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -736,38 +701,21 @@ function Prova() {
                 {questoes.map((q, idx) => {
                   const isRespondida = !!respostasAluno[q.id];
                   const isAtual = idx === questaoAtual;
-                  
                   let bg = isRespondida ? '#10b981' : '#f3f4f6'; 
                   let cor = isRespondida ? 'white' : '#4b5563';
                   let borda = isAtual ? '3px solid #4f46e5' : '3px solid transparent'; 
 
                   return (
-                    <button
-                      key={q.id}
-                      onClick={() => setQuestaoAtual(idx)}
-                      style={{ width: '100%', aspectRatio: '1/1', borderRadius: '50%', backgroundColor: bg, color: cor, border: borda, fontWeight: 'bold', fontSize: '15px', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', transition: 'all 0.2s', padding: 0 }}
-                    >
+                    <button key={q.id} onClick={() => setQuestaoAtual(idx)} style={{ width: '100%', aspectRatio: '1/1', borderRadius: '50%', backgroundColor: bg, color: cor, border: borda, fontWeight: 'bold', fontSize: '15px', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 0 }}>
                       {idx + 1}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="legenda-mapa" style={{ marginTop: '20px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#666', marginBottom: '5px' }}>
-                  <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#10b981' }}></div> Respondida
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#666', marginBottom: '5px' }}>
-                  <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#f3f4f6', border: '1px solid #ccc' }}></div> Não respondida
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#666' }}>
-                  <div style={{ width: '12px', height: '12px', borderRadius: '50%', border: '2px solid #4f46e5' }}></div> Questão atual
-                </div>
-              </div>
-
               <hr className="legenda-mapa" style={{ margin: '20px 0', borderColor: '#e5e7eb' }} />
               
-              <button onClick={finalizarProva} className="botao-enviar-mapa" style={{ width: '100%', padding: '12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '15px', boxShadow: '0 4px 6px rgba(16, 185, 129, 0.2)', marginTop: '10px' }}>
+              <button onClick={finalizarProva} className="botao-enviar-mapa" style={{ width: '100%', padding: '12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '15px' }}>
                 ✅ Enviar Prova
               </button>
             </div>
@@ -775,23 +723,43 @@ function Prova() {
             <div className="coluna-questao">
               
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h2 style={{ margin: 0, color: '#4f46e5' }}>Questão {questaoAtual + 1}</h2>
+                <h2 style={{ margin: 0, color: '#4f46e5' }}>
+                  Questão {questaoAtual + 1} 
+                  <span style={{ fontSize: '13px', marginLeft: '10px', color: '#6b7280', fontWeight: 'normal' }}>
+                    ({questaoAtiva.tipo === 'discursiva' ? '✏️ Questão Subjetiva' : '🔘 Múltipla Escolha'})
+                  </span>
+                </h2>
               </div>
 
               <div className="quill-content" style={{ fontSize: '17px', lineHeight: '1.6', marginBottom: '30px' }} dangerouslySetInnerHTML={{ __html: questaoAtiva.enunciado }} />
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {Object.entries(questaoAtiva.opcoes).map(([letra, texto]) => {
-                  const isSelecionada = respostasAluno[questaoAtiva.id] === letra;
-                  return (
-                    <label key={letra} style={{ display: 'flex', alignItems: 'center', gap: '15px', padding: '16px', border: '2px solid', borderColor: isSelecionada ? '#4f46e5' : '#e5e7eb', borderRadius: '8px', cursor: 'pointer', backgroundColor: isSelecionada ? '#f5f7ff' : '#fff', transition: 'all 0.2s', wordBreak: 'break-word' }}>
-                      <input type="radio" name={`questao-${questaoAtiva.id}`} value={letra} checked={isSelecionada} onChange={() => marcarResposta(questaoAtiva.id, letra)} style={{ transform: 'scale(1.4)', cursor: 'pointer', margin: 0, flexShrink: 0 }} />
-                      <strong style={{ color: isSelecionada ? '#4f46e5' : '#4b5563', fontSize: '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>{letra})</strong>
-                      <span style={{ color: '#111827', fontSize: '16px' }}>{texto}</span>
-                    </label>
-                  );
-                })}
-              </div>
+              {questaoAtiva.tipo === 'discursiva' ? (
+                <div>
+                  <label style={{ display: 'block', fontWeight: 'bold', color: '#374151', marginBottom: '8px', fontSize: '15px' }}>
+                    Sua Resposta:
+                  </label>
+                  <textarea
+                    rows="6"
+                    placeholder="Digite aqui a sua resposta completa..."
+                    value={respostasAluno[questaoAtiva.id] || ''}
+                    onChange={(e) => marcarResposta(questaoAtiva.id, e.target.value)}
+                    style={{ width: '100%', padding: '15px', borderRadius: '8px', border: '2px solid #cbd5e1', fontSize: '16px', lineHeight: '1.5', boxSizing: 'border-box', outline: 'none' }}
+                  />
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {Object.entries(questaoAtiva.opcoes || {}).map(([letra, texto]) => {
+                    const isSelecionada = respostasAluno[questaoAtiva.id] === letra;
+                    return (
+                      <label key={letra} style={{ display: 'flex', alignItems: 'center', gap: '15px', padding: '16px', border: '2px solid', borderColor: isSelecionada ? '#4f46e5' : '#e5e7eb', borderRadius: '8px', cursor: 'pointer', backgroundColor: isSelecionada ? '#f5f7ff' : '#fff', transition: 'all 0.2s', wordBreak: 'break-word' }}>
+                        <input type="radio" name={`questao-${questaoAtiva.id}`} value={letra} checked={isSelecionada} onChange={() => marcarResposta(questaoAtiva.id, letra)} style={{ transform: 'scale(1.4)', cursor: 'pointer', margin: 0, flexShrink: 0 }} />
+                        <strong style={{ color: isSelecionada ? '#4f46e5' : '#4b5563', fontSize: '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>{letra})</strong>
+                        <span style={{ color: '#111827', fontSize: '16px' }}>{texto}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="botoes-navegacao">
                 <button onClick={irParaAnterior} disabled={questaoAtual === 0} className="botao-nav botao-anterior">⬅ Anterior</button>
