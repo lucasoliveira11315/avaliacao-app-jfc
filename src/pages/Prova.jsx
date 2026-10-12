@@ -26,7 +26,7 @@ function Prova() {
   const [alertas, setAlertas] = useState(0);
   const [toast, setToast] = useState(null);
   const [telaBloqueada, setTelaBloqueada] = useState(false);
-  const telaBloqueadaRef = useRef(false); // Para acesso imediato nos eventos
+  const telaBloqueadaRef = useRef(false);
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -48,7 +48,6 @@ function Prova() {
       }
       
       const dadosAvaliacao = { id: docSnap.id, ...docSnap.data() };
-      // Se o professor não configurou, o padrão será tolerar 3 alertas
       if (!dadosAvaliacao.limiteAlertas) dadosAvaliacao.limiteAlertas = 3; 
       
       setAvaliacao(dadosAvaliacao);
@@ -77,7 +76,6 @@ function Prova() {
     if (etapa !== 'prova') return;
 
     const registrarInfracao = (tipo, descricao) => {
-      // Evita registrar múltiplos eventos repetidos se a tela já está bloqueada
       if (telaBloqueadaRef.current) return; 
 
       const limite = avaliacao.limiteAlertas;
@@ -85,7 +83,6 @@ function Prova() {
       setAlertas(prevAlertas => {
         const novoTotal = prevAlertas + 1;
         
-        // Log para o relatório final
         setEventosAntiCola(prev => [...prev, {
           tipo,
           descricao,
@@ -97,7 +94,7 @@ function Prova() {
 
         if (novoTotal >= limite) {
           alert(`Você atingiu o limite de ${limite} infrações. A prova será reiniciada e suas respostas perdidas.`);
-          window.location.reload(); // Solução definitiva para zerar tudo e expulsar da tela
+          window.location.reload();
         } else {
           setTelaBloqueada(true);
           telaBloqueadaRef.current = true;
@@ -132,12 +129,11 @@ function Prova() {
     };
   }, [etapa, avaliacao]);
 
-
   const forcarTelaCheiaEIniciar = async () => {
     try {
       const elem = document.documentElement;
       if (elem.requestFullscreen) await elem.requestFullscreen();
-      else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen(); // Safari
+      else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen();
     } catch (e) {
       console.log("Navegador bloqueou tela cheia ou não tem suporte nativo.");
     }
@@ -192,8 +188,16 @@ function Prova() {
 
     try {
       setCarregando(true);
-      // Sai da tela cheia graciosamente ao terminar
       if (document.fullscreenElement) document.exitFullscreen().catch(e => console.log(e));
+
+      // CÁLCULO DE ACERTOS E NOTA
+      let acertosCount = 0;
+      questoes.forEach((q) => {
+        if (respostasAluno[q.id] === q.respostaCorreta) {
+          acertosCount++;
+        }
+      });
+      const notaCalculada = questoes.length > 0 ? Number(((acertosCount / questoes.length) * 10).toFixed(1)) : 0;
 
       await addDoc(collection(db, "submissoes"), {
         avaliacaoId: avaliacao.id,
@@ -202,12 +206,16 @@ function Prova() {
         alunoNome: avaliacao.modoAcesso === 'restrito' ? usuarioLogado.displayName || usuarioLogado.email : alunoNome,
         alunoId: usuarioLogado ? usuarioLogado.uid : null,
         respostas: respostasAluno,
+        acertos: acertosCount,
+        totalQuestoes: questoes.length,
+        nota: notaCalculada,
         relatorioAntiCola: {
           totalInfracoes: alertas,
           eventos: eventosAntiCola
         },
         dataEnvio: new Date()
       });
+
       setEtapa('finalizada');
     } catch (err) {
       console.error(err);
@@ -232,7 +240,7 @@ function Prova() {
         </div>
       )}
 
-      {/* OVERLAY TELA DE BLOQUEIO (COBRE A PROVA TODA) */}
+      {/* OVERLAY TELA DE BLOQUEIO */}
       {telaBloqueada && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.95)', zIndex: 99999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'white', padding: '30px', textAlign: 'center' }}>
           <div style={{ fontSize: '80px', marginBottom: '20px' }}>⚠️</div>
@@ -302,10 +310,10 @@ function Prova() {
         
         {/* --- ETAPAS DE ACESSO OU FINALIZADA --- */}
         {(etapa === 'acesso' || etapa === 'finalizada') && (
-          <div style={{ maxWidth: '600px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
+          <div>
             
             {etapa === 'acesso' && (
-              <div style={{ textAlign: 'center' }}>
+              <div style={{ maxWidth: '600px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', textAlign: 'center' }}>
                 <h2 style={{ color: '#4f46e5', marginBottom: '20px' }}>Identificação Necessária</h2>
                 
                 {avaliacao.modoAcesso === 'livre' ? (
@@ -334,14 +342,141 @@ function Prova() {
               </div>
             )}
 
-            {etapa === 'finalizada' && (
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '60px', marginBottom: '20px' }}>🎉</div>
-                <h2 style={{ color: '#10b981', marginBottom: '10px' }}>Prova Enviada com Sucesso!</h2>
-                <p style={{ color: '#4b5563', fontSize: '16px' }}>Suas respostas e o relatório de atividade foram registrados.</p>
-                <p style={{ color: '#9ca3af', fontSize: '14px', marginTop: '30px' }}>Você já pode fechar esta aba.</p>
-              </div>
-            )}
+            {/* --- TELA DE RESULTADO APÓS FINALIZAR --- */}
+            {etapa === 'finalizada' && (() => {
+              const total = questoes.length;
+              let acertosCount = 0;
+              questoes.forEach((q) => {
+                if (respostasAluno[q.id] === q.respostaCorreta) acertosCount++;
+              });
+              const notaCalculada = total > 0 ? ((acertosCount / total) * 10).toFixed(1) : '0.0';
+              const percentual = total > 0 ? Math.round((acertosCount / total) * 100) : 0;
+
+              return (
+                <div style={{ maxWidth: '850px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
+                  
+                  <div style={{ textAlign: 'center', marginBottom: '30px' }}>
+                    <div style={{ fontSize: '60px', marginBottom: '10px' }}>🎉</div>
+                    <h2 style={{ color: '#10b981', margin: '0 0 10px 0', fontSize: '26px' }}>Prova Enviada com Sucesso!</h2>
+                    <p style={{ color: '#4b5563', fontSize: '16px', margin: 0 }}>Suas respostas foram registradas. Confira o seu resultado e o gabarito abaixo.</p>
+                  </div>
+
+                  {/* PAINEL DE NOTA E RESUMO */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px', marginBottom: '35px' }}>
+                    <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#166534', fontWeight: 'bold' }}>Sua Nota</span>
+                      <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#15803d', marginTop: '4px' }}>
+                        {notaCalculada} <span style={{ fontSize: '16px', color: '#166534', fontWeight: 'normal' }}>/ 10</span>
+                      </div>
+                    </div>
+                    
+                    <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#1e40af', fontWeight: 'bold' }}>Acertos</span>
+                      <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#1d4ed8', marginTop: '4px' }}>
+                        {acertosCount} <span style={{ fontSize: '16px', color: '#1e40af', fontWeight: 'normal' }}>de {total}</span>
+                      </div>
+                    </div>
+
+                    <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#991b1b', fontWeight: 'bold' }}>Erros</span>
+                      <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#b91c1c', marginTop: '4px' }}>
+                        {total - acertosCount}
+                      </div>
+                    </div>
+
+                    <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#475569', fontWeight: 'bold' }}>Aproveitamento</span>
+                      <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#334155', marginTop: '4px' }}>
+                        {percentual}%
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 style={{ color: '#1f2937', borderBottom: '2px solid #e5e7eb', paddingBottom: '12px', marginBottom: '20px', fontSize: '20px' }}>
+                    📝 Correção Detalhada e Gabarito
+                  </h3>
+
+                  {/* LISTA DAS QUESTÕES COM GABARITO */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                    {questoes.map((q, idx) => {
+                      const respostaDada = respostasAluno[q.id];
+                      const acertou = respostaDada === q.respostaCorreta;
+                      const respondeu = !!respostaDada;
+
+                      return (
+                        <div 
+                          key={q.id} 
+                          style={{ 
+                            border: '1px solid', 
+                            borderColor: acertou ? '#86efac' : (respondeu ? '#fca5a5' : '#fdba74'), 
+                            borderRadius: '10px', 
+                            padding: '20px', 
+                            backgroundColor: acertou ? '#f0fdf4' : (respondeu ? '#fef2f2' : '#fff7ed') 
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                            <strong style={{ fontSize: '16px', color: '#1f2937' }}>Questão {idx + 1}</strong>
+                            {acertou ? (
+                              <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>✅ Acertou</span>
+                            ) : respondeu ? (
+                              <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>❌ Errou</span>
+                            ) : (
+                              <span style={{ backgroundColor: '#ffedd5', color: '#c2410c', padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold' }}>⚠️ Não respondida</span>
+                            )}
+                          </div>
+
+                          <div className="quill-content" style={{ fontSize: '16px', marginBottom: '15px' }} dangerouslySetInnerHTML={{ __html: q.enunciado }} />
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            {Object.entries(q.opcoes).map(([letra, texto]) => {
+                              const isCorreta = q.respostaCorreta === letra;
+                              const isEscolhidaPeloAluno = respostaDada === letra;
+
+                              let borderColor = '#e5e7eb';
+                              let bgColor = '#ffffff';
+                              let badge = null;
+
+                              if (isCorreta) {
+                                borderColor = '#22c55e';
+                                bgColor = '#f0fdf4';
+                                badge = <span style={{ marginLeft: 'auto', fontSize: '12px', fontWeight: 'bold', color: '#15803d' }}>✅ Gabarito</span>;
+                              } else if (isEscolhidaPeloAluno && !isCorreta) {
+                                borderColor = '#ef4444';
+                                bgColor = '#fef2f2';
+                                badge = <span style={{ marginLeft: 'auto', fontSize: '12px', fontWeight: 'bold', color: '#b91c1c' }}>❌ Sua escolha</span>;
+                              }
+
+                              return (
+                                <div 
+                                  key={letra} 
+                                  style={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    gap: '10px', 
+                                    padding: '12px 14px', 
+                                    borderRadius: '6px', 
+                                    border: `1px solid ${borderColor}`, 
+                                    backgroundColor: bgColor, 
+                                    fontSize: '15px' 
+                                  }}
+                                >
+                                  <strong style={{ color: isCorreta ? '#15803d' : (isEscolhidaPeloAluno ? '#b91c1c' : '#4b5563') }}>{letra})</strong>
+                                  <span style={{ color: '#1f2937' }}>{texto}</span>
+                                  {badge}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <p style={{ textAlign: 'center', color: '#9ca3af', fontSize: '14px', marginTop: '30px' }}>Você já pode fechar esta aba.</p>
+                </div>
+              );
+            })()}
+
           </div>
         )}
 
