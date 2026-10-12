@@ -17,14 +17,14 @@ function BancoQuestoes() {
 
   // Estados de Busca
   const [termoBusca, setTermoBusca] = useState('');
-  const [buscaAvaliacao, setBuscaAvaliacao] = useState(''); // NOVO: Busca na barra lateral
+  const [buscaAvaliacao, setBuscaAvaliacao] = useState(''); 
 
   // Estados de Edição
   const [editandoId, setEditandoId] = useState(null);
   const [questaoEditada, setQuestaoEditada] = useState(null);
 
-  // NOVOS ESTADOS: Ações em Lote e Criação
-  const [selecionadas, setSelecionadas] = useState([]); // Guarda os IDs das questões marcadas
+  // Estados: Ações em Lote e Criação
+  const [selecionadas, setSelecionadas] = useState([]);
   const [exibindoFormNova, setExibindoFormNova] = useState(false);
   const [novaQuestao, setNovaQuestao] = useState({
     enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: ''
@@ -62,7 +62,7 @@ function BancoQuestoes() {
     setQuestoes([]);
     setTermoBusca('');
     setEditandoId(null);
-    setSelecionadas([]); // Limpa a seleção ao trocar de pasta
+    setSelecionadas([]); 
     setExibindoFormNova(false);
     
     if (tipo === 'avaliacao') setFiltroAtual({ tipo: 'avaliacao', id: avaliacao.id, nome: avaliacao.nome });
@@ -91,16 +91,13 @@ function BancoQuestoes() {
     }
   };
 
-  // --- FUNÇÕES DE EXCLUSÃO DE AVALIAÇÃO ---
   const excluirAvaliacaoAtual = async () => {
     if (filtroAtual?.tipo !== 'avaliacao') return;
     const confirma1 = window.confirm(`Tem certeza que deseja excluir a avaliação "${filtroAtual.nome}"?`);
     if (!confirma1) return;
-
     const apagarQuestoesJunto = window.confirm(
       "Deseja excluir também TODAS as questões vinculadas a ela?\n\n[OK] = Apagar as questões.\n[Cancelar] = Preservar as questões como Avulsas."
     );
-
     try {
       await deleteDoc(doc(db, "avaliacoes", filtroAtual.id));
       if (apagarQuestoesJunto) {
@@ -116,7 +113,6 @@ function BancoQuestoes() {
     }
   };
 
-  // --- FUNÇÕES DE QUESTÃO (CRUD Básico) ---
   const excluirQuestao = async (idQuestao) => {
     if (!window.confirm("Excluir esta questão?")) return;
     try {
@@ -142,11 +138,45 @@ function BancoQuestoes() {
     } catch (erro) { console.error(erro); }
   };
 
-  // --- NOVAS FUNÇÕES: Adicionar Questão Manual no Banco ---
+  // --- Lógica Inteligente para Alternativas (Nova e Edição) ---
+  const adicionarOpcao = (estado, setEstado) => {
+    const letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const qtdAtual = Object.keys(estado.opcoes).length;
+    if (qtdAtual < letras.length) {
+      const novaLetra = letras[qtdAtual];
+      setEstado({ ...estado, opcoes: { ...estado.opcoes, [novaLetra]: '' } });
+    }
+  };
+
+  const removerOpcaoEspecifica = (letraParaRemover, estado, setEstado) => {
+    const chaves = Object.keys(estado.opcoes);
+    if (chaves.length <= 2) {
+      alert("A questão precisa ter no mínimo 2 alternativas.");
+      return;
+    }
+
+    // Filtra as opções, removendo a que o usuário clicou
+    const opcoesRestantes = Object.entries(estado.opcoes).filter(([key]) => key !== letraParaRemover);
+    const novasOpcoes = {};
+    const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    let novaCorreta = 'A'; // Fallback padrão
+
+    // Reorganiza as letras (se apagou a B, a antiga C vira B)
+    opcoesRestantes.forEach(([oldKey, valor], index) => {
+      const novaLetra = alfabeto[index];
+      novasOpcoes[novaLetra] = valor;
+      
+      // Ajusta o gabarito se a resposta correta mudou de letra
+      if (estado.respostaCorreta === oldKey) {
+        novaCorreta = novaLetra;
+      }
+    });
+
+    setEstado({ ...estado, opcoes: novasOpcoes, respostaCorreta: novaCorreta });
+  };
+
   const salvarNovaQuestao = async () => {
     if (!novaQuestao.enunciado) return alert("O enunciado não pode ser vazio.");
-    
-    // Pega o nome da avaliação escolhida (se houver) para salvar junto
     const avaliacaoSelecionadaObj = avaliacoes.find(a => a.id === novaQuestao.avaliacaoId);
     const avaliacaoNome = avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null;
 
@@ -163,8 +193,6 @@ function BancoQuestoes() {
       });
       
       const questaoSalva = { id: docRef.id, ...novaQuestao, avaliacaoId: novaQuestao.avaliacaoId || null, avaliacaoNome };
-      
-      // Se a nova questão pertencer à pasta que estamos visualizando, adiciona ela na tela
       if (filtroAtual?.id === 'todas' || filtroAtual?.id === questaoSalva.avaliacaoId || (!questaoSalva.avaliacaoId && filtroAtual?.id === 'avulsas')) {
         setQuestoes([questaoSalva, ...questoes]);
       }
@@ -172,18 +200,13 @@ function BancoQuestoes() {
       alert("Questão adicionada com sucesso!");
       setExibindoFormNova(false);
       setNovaQuestao({ enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: '' });
-    } catch (erro) {
-      console.error(erro);
-    }
+    } catch (erro) { console.error(erro); }
   };
 
-  // --- NOVAS FUNÇÕES: Ações em Lote ---
+  // --- Lote ---
   const alternarSelecao = (idQuestao) => {
-    if (selecionadas.includes(idQuestao)) {
-      setSelecionadas(selecionadas.filter(id => id !== idQuestao));
-    } else {
-      setSelecionadas([...selecionadas, idQuestao]);
-    }
+    if (selecionadas.includes(idQuestao)) setSelecionadas(selecionadas.filter(id => id !== idQuestao));
+    else setSelecionadas([...selecionadas, idQuestao]);
   };
 
   const alternarSelecionarTodas = () => {
@@ -192,56 +215,33 @@ function BancoQuestoes() {
   };
 
   const excluirSelecionadasLote = async () => {
-    if (!window.confirm(`Tem certeza que deseja excluir as ${selecionadas.length} questões selecionadas permanentemente?`)) return;
+    if (!window.confirm(`Excluir as ${selecionadas.length} questões selecionadas permanentemente?`)) return;
     try {
-      for (const id of selecionadas) {
-        await deleteDoc(doc(db, "questoes", id));
-      }
+      for (const id of selecionadas) await deleteDoc(doc(db, "questoes", id));
       setQuestoes(questoes.filter(q => !selecionadas.includes(q.id)));
       setSelecionadas([]);
-      alert("Questões excluídas com sucesso!");
-    } catch (erro) {
-      console.error(erro);
-    }
+      alert("Questões excluídas!");
+    } catch (erro) { console.error(erro); }
   };
 
   const criarAvaliacaoDasSelecionadas = async () => {
-    const nome = prompt("Dê um nome para a NOVA Avaliação que será criada com essas questões:");
+    const nome = prompt("Nome para a NOVA Avaliação:");
     if (!nome) return;
-
     try {
-      // 1. Cria a nova avaliação
-      const docRefAv = await addDoc(collection(db, "avaliacoes"), {
-        nome: nome,
-        professorId: usuario.uid,
-        dataCriacao: new Date()
-      });
-      
-      // 2. Copia as questões selecionadas para a nova avaliação
+      const docRefAv = await addDoc(collection(db, "avaliacoes"), { nome: nome, professorId: usuario.uid, dataCriacao: new Date() });
       const questoesParaCopiar = questoes.filter(q => selecionadas.includes(q.id));
       for (const q of questoesParaCopiar) {
         await addDoc(collection(db, "questoes"), {
-          enunciado: q.enunciado,
-          opcoes: q.opcoes,
-          respostaCorreta: q.respostaCorreta,
-          avaliacaoId: docRefAv.id,
-          avaliacaoNome: nome,
-          professorId: usuario.uid,
-          dataCriacao: new Date(),
-          origem: 'copia_banco'
+          enunciado: q.enunciado, opcoes: q.opcoes, respostaCorreta: q.respostaCorreta,
+          avaliacaoId: docRefAv.id, avaliacaoNome: nome, professorId: usuario.uid, dataCriacao: new Date(), origem: 'copia_banco'
         });
       }
-      
-      alert(`Avaliação "${nome}" montada com sucesso usando as ${selecionadas.length} questões!`);
+      alert(`Avaliação "${nome}" criada!`);
       setSelecionadas([]);
-      buscarAvaliacoes(usuario.uid); // Atualiza a barra lateral
-    } catch (erro) {
-      console.error(erro);
-    }
+      buscarAvaliacoes(usuario.uid); 
+    } catch (erro) { console.error(erro); }
   };
 
-
-  // --- FILTROS DE TELA ---
   const avaliacoesFiltradas = avaliacoes.filter(av => av.nome.toLowerCase().includes(buscaAvaliacao.toLowerCase()));
   const questoesFiltradas = questoes.filter(q => q.enunciado.toLowerCase().includes(termoBusca.toLowerCase()));
 
@@ -273,7 +273,6 @@ function BancoQuestoes() {
       {usuario ? (
         <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start' }}>
           
-          {/* MENU LATERAL */}
           <div style={{ width: '300px', backgroundColor: '#f9f9f9', padding: '15px', borderRadius: '8px', border: '1px solid #ddd' }}>
             <h2 style={{ fontSize: '16px', marginTop: 0, color: '#666' }}>Filtros Globais</h2>
             <button onClick={() => carregarQuestoes('todas')} style={estiloBotaoFiltro('todas')}>🌐 Todas as Questões</button>
@@ -282,7 +281,6 @@ function BancoQuestoes() {
             <hr style={{ margin: '15px 0', border: 'none', borderTop: '1px solid #ccc' }}/>
             <h2 style={{ fontSize: '16px', color: '#666' }}>Por Avaliação</h2>
             
-            {/* NOVO: Busca de Avaliações */}
             <input 
               type="text" 
               placeholder="🔍 Buscar avaliação..." 
@@ -297,7 +295,6 @@ function BancoQuestoes() {
             {avaliacoesFiltradas.length === 0 && <p style={{ fontSize: '12px', color: '#888' }}>Nenhuma avaliação encontrada.</p>}
           </div>
 
-          {/* ÁREA PRINCIPAL */}
           <div style={{ flex: 1, backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', minHeight: '500px' }}>
             
             {!filtroAtual ? (
@@ -327,20 +324,35 @@ function BancoQuestoes() {
                   </div>
                 </div>
 
-                {/* NOVO: Formulário de Adição Rápida */}
+                {/* FORMULÁRIO DE NOVA QUESTÃO */}
                 {exibindoFormNova && (
                   <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
                     <h3 style={{ marginTop: 0, color: '#065f46' }}>Criar Questão</h3>
                     <div style={{ backgroundColor: 'white', marginBottom: '15px' }}>
                       <ReactQuill theme="snow" value={novaQuestao.enunciado} onChange={(val) => setNovaQuestao({...novaQuestao, enunciado: val})} />
                     </div>
+                    
                     {Object.keys(novaQuestao.opcoes).map((letra) => (
                       <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
                         <strong>{letra})</strong>
                         <input type="text" value={novaQuestao.opcoes[letra]} onChange={(e) => setNovaQuestao({...novaQuestao, opcoes: { ...novaQuestao.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                        {Object.keys(novaQuestao.opcoes).length > 2 && (
+                          <button 
+                            onClick={() => removerOpcaoEspecifica(letra, novaQuestao, setNovaQuestao)}
+                            style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
+                            title="Remover Alternativa"
+                          >X</button>
+                        )}
                       </div>
                     ))}
-                    <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '10px', marginBottom: '20px' }}>
+                      <button onClick={() => adicionarOpcao(novaQuestao, setNovaQuestao)} style={{ padding: '6px 12px', backgroundColor: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+                        + Adicionar Alternativa
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                       <div>
                         <strong>Correta: </strong>
                         <select value={novaQuestao.respostaCorreta} onChange={(e) => setNovaQuestao({...novaQuestao, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px', marginRight: '20px' }}>
@@ -360,7 +372,7 @@ function BancoQuestoes() {
 
                 <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }}/>
 
-                {/* NOVO: Barra de Ações em Lote */}
+                {/* BARRA DE AÇÕES EM LOTE */}
                 {questoesFiltradas.length > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', padding: '10px', backgroundColor: '#f3f4f6', borderRadius: '6px' }}>
                     <div>
@@ -386,15 +398,33 @@ function BancoQuestoes() {
                   {questoesFiltradas.map((q, index) => (
                     <div key={q.id} style={{ border: '1px solid', borderColor: selecionadas.includes(q.id) ? '#4f46e5' : '#eee', padding: '20px', borderRadius: '8px', backgroundColor: selecionadas.includes(q.id) ? '#f5f7ff' : '#fafafa' }}>
                       
+                      {/* FORMULÁRIO DE EDIÇÃO */}
                       {editandoId === q.id ? (
                         <div style={{ backgroundColor: 'white', padding: '15px', border: '2px solid #4f46e5', borderRadius: '8px' }}>
-                          <div style={{ marginBottom: '15px' }}><ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({...questaoEditada, enunciado: val})} /></div>
+                          <div style={{ marginBottom: '15px' }}>
+                            <ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({...questaoEditada, enunciado: val})} />
+                          </div>
+                          
                           {Object.keys(questaoEditada.opcoes).map((letra) => (
                             <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
                               <strong>{letra})</strong>
                               <input type="text" value={questaoEditada.opcoes[letra]} onChange={(e) => setQuestaoEditada({...questaoEditada, opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                              {Object.keys(questaoEditada.opcoes).length > 2 && (
+                                <button 
+                                  onClick={() => removerOpcaoEspecifica(letra, questaoEditada, setQuestaoEditada)}
+                                  style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
+                                  title="Remover Alternativa"
+                                >X</button>
+                              )}
                             </div>
                           ))}
+
+                          <div style={{ display: 'flex', gap: '10px', marginTop: '10px', marginBottom: '15px' }}>
+                            <button onClick={() => adicionarOpcao(questaoEditada, setQuestaoEditada)} style={{ padding: '6px 12px', backgroundColor: '#eef2ff', color: '#4f46e5', border: '1px solid #a5b4fc', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+                              + Adicionar Alternativa
+                            </button>
+                          </div>
+
                           <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between' }}>
                             <div>
                               <strong>Correta: </strong>
@@ -409,10 +439,10 @@ function BancoQuestoes() {
                           </div>
                         </div>
                       ) : (
+                        /* VISUALIZAÇÃO NORMAL */
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              {/* NOVO: Checkbox de Seleção */}
                               <input type="checkbox" checked={selecionadas.includes(q.id)} onChange={() => alternarSelecao(q.id)} style={{ transform: 'scale(1.3)', cursor: 'pointer' }} />
                               <span style={{ fontWeight: 'bold', color: '#555' }}>
                                 Questão {index + 1} 
