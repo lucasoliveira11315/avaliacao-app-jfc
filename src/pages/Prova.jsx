@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { db, auth } from '../firebase';
 import { doc, getDoc, collection, query, where, getDocs, addDoc } from 'firebase/firestore';
@@ -21,6 +21,13 @@ function Prova() {
   const [respostasAluno, setRespostasAluno] = useState({});
   const [questaoAtual, setQuestaoAtual] = useState(0); 
 
+  // --- ESTADOS DO SISTEMA ANTI-COLA ---
+  const [eventosAntiCola, setEventosAntiCola] = useState([]);
+  const [alertas, setAlertas] = useState(0);
+  const [toast, setToast] = useState(null);
+  const [telaBloqueada, setTelaBloqueada] = useState(false);
+  const telaBloqueadaRef = useRef(false); // Para acesso imediato nos eventos
+
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
       setUsuarioLogado(user);
@@ -41,6 +48,9 @@ function Prova() {
       }
       
       const dadosAvaliacao = { id: docSnap.id, ...docSnap.data() };
+      // Se o professor não configurou, o padrão será tolerar 3 alertas
+      if (!dadosAvaliacao.limiteAlertas) dadosAvaliacao.limiteAlertas = 3; 
+      
       setAvaliacao(dadosAvaliacao);
 
       const q = query(collection(db, "questoes"), where("avaliacaoId", "==", id));
@@ -57,23 +67,111 @@ function Prova() {
     }
   };
 
+  // --- LÓGICA DE EVENTOS (ANTI-COLA) ---
+  const mostrarToast = (mensagem) => {
+    setToast(mensagem);
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  useEffect(() => {
+    if (etapa !== 'prova') return;
+
+    const registrarInfracao = (tipo, descricao) => {
+      // Evita registrar múltiplos eventos repetidos se a tela já está bloqueada
+      if (telaBloqueadaRef.current) return; 
+
+      const limite = avaliacao.limiteAlertas;
+      
+      setAlertas(prevAlertas => {
+        const novoTotal = prevAlertas + 1;
+        
+        // Log para o relatório final
+        setEventosAntiCola(prev => [...prev, {
+          tipo,
+          descricao,
+          horario: new Date().toLocaleTimeString(),
+          alertaNumero: novoTotal
+        }]);
+
+        mostrarToast(`⚠️ AVISO ${novoTotal}/${limite}: ${tipo}`);
+
+        if (novoTotal >= limite) {
+          alert(`Você atingiu o limite de ${limite} infrações. A prova será reiniciada e suas respostas perdidas.`);
+          window.location.reload(); // Solução definitiva para zerar tudo e expulsar da tela
+        } else {
+          setTelaBloqueada(true);
+          telaBloqueadaRef.current = true;
+        }
+
+        return novoTotal;
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) registrarInfracao("Troca de Aba", "O estudante minimizou o navegador ou trocou de aba.");
+    };
+
+    const handleBlur = () => {
+      registrarInfracao("Perda de Foco", "A janela da prova perdeu o foco. Possível uso de outro aplicativo.");
+    };
+
+    const handleFullscreen = () => {
+      if (!document.fullscreenElement) {
+        registrarInfracao("Saída da Tela Cheia", "O estudante saiu do modo de tela cheia obrigatório.");
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("blur", handleBlur);
+    document.addEventListener("fullscreenchange", handleFullscreen);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("blur", handleBlur);
+      document.removeEventListener("fullscreenchange", handleFullscreen);
+    };
+  }, [etapa, avaliacao]);
+
+
+  const forcarTelaCheiaEIniciar = async () => {
+    try {
+      const elem = document.documentElement;
+      if (elem.requestFullscreen) await elem.requestFullscreen();
+      else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen(); // Safari
+    } catch (e) {
+      console.log("Navegador bloqueou tela cheia ou não tem suporte nativo.");
+    }
+    setEtapa('prova');
+  };
+
+  const reativarProva = async () => {
+    try {
+      const elem = document.documentElement;
+      if (elem.requestFullscreen) await elem.requestFullscreen();
+      else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen();
+    } catch (e) { console.log(e); }
+    
+    setTelaBloqueada(false);
+    telaBloqueadaRef.current = false;
+  };
+
   const liberarAcessoLivre = (e) => {
     e.preventDefault();
     if (alunoNome.trim().length < 3) return alert("Por favor, digite seu nome completo.");
-    setEtapa('prova');
+    forcarTelaCheiaEIniciar();
   };
 
   const fazerLoginAluno = async (e) => {
     e.preventDefault();
     try {
       await signInWithEmailAndPassword(auth, email, senha);
-      setEtapa('prova');
+      forcarTelaCheiaEIniciar();
     } catch (err) {
       alert("Erro ao fazer login. Verifique e-mail e senha.");
     }
   };
 
-  const iniciarProvaRestritaLogado = () => { setEtapa('prova'); };
+  const iniciarProvaRestritaLogado = () => { forcarTelaCheiaEIniciar(); };
 
   const marcarResposta = (questaoId, letra) => {
     setRespostasAluno({ ...respostasAluno, [questaoId]: letra });
@@ -94,13 +192,20 @@ function Prova() {
 
     try {
       setCarregando(true);
+      // Sai da tela cheia graciosamente ao terminar
+      if (document.fullscreenElement) document.exitFullscreen().catch(e => console.log(e));
+
       await addDoc(collection(db, "submissoes"), {
         avaliacaoId: avaliacao.id,
         avaliacaoNome: avaliacao.nome,
         professorId: avaliacao.professorId,
         alunoNome: avaliacao.modoAcesso === 'restrito' ? usuarioLogado.displayName || usuarioLogado.email : alunoNome,
         alunoId: usuarioLogado ? usuarioLogado.uid : null,
-        respostas: respostasAluno, 
+        respostas: respostasAluno,
+        relatorioAntiCola: {
+          totalInfracoes: alertas,
+          eventos: eventosAntiCola
+        },
         dataEnvio: new Date()
       });
       setEtapa('finalizada');
@@ -120,7 +225,29 @@ function Prova() {
   return (
     <div style={{ backgroundColor: '#f3f4f6', minHeight: '100vh', padding: '20px', fontFamily: 'sans-serif', boxSizing: 'border-box' }}>
       
-      {/* --- REGRAS CSS RESPONSIVAS --- */}
+      {/* TOAST NOTIFICATION (FLUTUANTE) */}
+      {toast && (
+        <div style={{ position: 'fixed', top: '20px', right: '20px', backgroundColor: '#ef4444', color: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 999999, fontWeight: 'bold', borderLeft: '6px solid #991b1b' }}>
+          {toast}
+        </div>
+      )}
+
+      {/* OVERLAY TELA DE BLOQUEIO (COBRE A PROVA TODA) */}
+      {telaBloqueada && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.95)', zIndex: 99999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'white', padding: '30px', textAlign: 'center' }}>
+          <div style={{ fontSize: '80px', marginBottom: '20px' }}>⚠️</div>
+          <h1 style={{ color: '#ef4444', marginBottom: '10px' }}>ATENÇÃO: Ação Bloqueada!</h1>
+          <p style={{ fontSize: '20px', marginBottom: '10px' }}>Você saiu da tela cheia ou tirou o foco da aba da prova.</p>
+          <p style={{ fontSize: '18px', color: '#fca5a5', marginBottom: '40px' }}>
+            Esta é a sua infração <strong>{alertas} de {avaliacao.limiteAlertas}</strong> permitidas. <br/> 
+            Se atingir o limite, a prova será anulada e reiniciada.
+          </p>
+          <button onClick={reativarProva} style={{ padding: '18px 40px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '8px', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 10px rgba(59, 130, 246, 0.4)' }}>
+            Voltar para a Prova em Tela Cheia
+          </button>
+        </div>
+      )}
+
       <style>{`
         * { box-sizing: border-box; }
         .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; overflow-x: hidden; color: #333; }
@@ -132,44 +259,29 @@ function Prova() {
         .coluna-questao { flex: 1; min-width: 0; background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
         .grid-mapa { display: grid; grid-template-columns: repeat(auto-fill, minmax(45px, 1fr)); gap: 10px; }
         
-        /* Estilos base dos Botões de Navegação (Computador) */
-        .botoes-navegacao {
-          display: flex; justify-content: space-between; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;
-        }
-        .botao-nav {
-          padding: 12px 24px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px; min-width: 120px;
-        }
+        .botoes-navegacao { display: flex; justify-content: space-between; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; }
+        .botao-nav { padding: 12px 24px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px; min-width: 120px; }
         .botao-anterior { background-color: #e5e7eb; color: #374151; }
         .botao-anterior:disabled { background-color: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
         .botao-avancar { background-color: #4f46e5; color: white; }
         .botao-finalizar { background-color: #10b981; color: white; }
         
-        /* Layout Celular (Telas menores que 768px) */
+        /* Layout Celular */
         @media (max-width: 768px) {
           body { margin: 0; padding-bottom: 80px; }
           .layout-prova { flex-direction: column; gap: 0; }
           
-          /* Mapa Fixo no Topo */
-          .coluna-mapa { 
-            flex: none; width: 100%; position: sticky; top: 0; z-index: 100; 
-            padding: 10px 15px; border-radius: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
-          }
+          .coluna-mapa { flex: none; width: 100%; position: sticky; top: 0; z-index: 100; padding: 10px 15px; border-radius: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
           .grid-mapa { display: flex; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
           .grid-mapa::-webkit-scrollbar { display: none; }
           .grid-mapa button { flex: 0 0 40px; height: 40px; font-size: 14px; } 
           
-          .legenda-mapa { display: none; }
+          .legenda-mapa, .botao-enviar-mapa { display: none; }
           .titulo-mapa { font-size: 14px; margin-bottom: 8px !important; }
-          .botao-enviar-mapa { display: none; }
           
           .coluna-questao { width: 100%; padding: 20px 15px; border-radius: 0; box-shadow: none; }
           
-          /* Botões de Navegação Fixos no Rodapé */
-          .botoes-navegacao { 
-            position: fixed; bottom: 0; left: 0; width: 100%; 
-            background: white; padding: 15px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); 
-            z-index: 100; margin-top: 0 !important; border-top: none !important;
-          }
+          .botoes-navegacao { position: fixed; bottom: 0; left: 0; width: 100%; background: white; padding: 15px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); z-index: 100; margin-top: 0 !important; border-top: none !important; }
           .botao-nav { padding: 14px; font-size: 16px; flex: 1; margin: 0 5px; min-width: auto; }
         }
       `}</style>
@@ -199,7 +311,7 @@ function Prova() {
                 {avaliacao.modoAcesso === 'livre' ? (
                   <form onSubmit={liberarAcessoLivre} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                     <input type="text" placeholder="Digite seu Nome Completo" value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} required style={{ padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px' }} />
-                    <button type="submit" style={{ padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>Acessar Prova</button>
+                    <button type="submit" style={{ padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>Entrar em Tela Cheia e Iniciar Prova</button>
                   </form>
                 ) : (
                   <div>
@@ -207,17 +319,18 @@ function Prova() {
                     {usuarioLogado ? (
                       <div>
                         <p style={{ fontWeight: 'bold', color: '#10b981' }}>Logado como: {usuarioLogado.email}</p>
-                        <button onClick={iniciarProvaRestritaLogado} style={{ width: '100%', padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', marginTop: '10px' }}>Iniciar Prova</button>
+                        <button onClick={iniciarProvaRestritaLogado} style={{ width: '100%', padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', marginTop: '10px' }}>Entrar em Tela Cheia e Iniciar Prova</button>
                       </div>
                     ) : (
                       <form onSubmit={fazerLoginAluno} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                         <input type="email" placeholder="Seu E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required style={{ padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px' }} />
                         <input type="password" placeholder="Sua Senha" value={senha} onChange={(e) => setSenha(e.target.value)} required style={{ padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px' }} />
-                        <button type="submit" style={{ padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>Entrar e Fazer Prova</button>
+                        <button type="submit" style={{ padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>Entrar em Tela Cheia e Iniciar Prova</button>
                       </form>
                     )}
                   </div>
                 )}
+                <p style={{ color: '#ef4444', fontSize: '13px', marginTop: '15px', fontWeight: 'bold' }}>⚠️ O modo tela cheia é obrigatório. Não minimize ou saia da página.</p>
               </div>
             )}
 
@@ -225,7 +338,7 @@ function Prova() {
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '60px', marginBottom: '20px' }}>🎉</div>
                 <h2 style={{ color: '#10b981', marginBottom: '10px' }}>Prova Enviada com Sucesso!</h2>
-                <p style={{ color: '#4b5563', fontSize: '16px' }}>Suas respostas foram registradas no sistema.</p>
+                <p style={{ color: '#4b5563', fontSize: '16px' }}>Suas respostas e o relatório de atividade foram registrados.</p>
                 <p style={{ color: '#9ca3af', fontSize: '14px', marginTop: '30px' }}>Você já pode fechar esta aba.</p>
               </div>
             )}
@@ -233,7 +346,7 @@ function Prova() {
         )}
 
         {/* --- ETAPA DA PROVA --- */}
-        {etapa === 'prova' && questaoAtiva && (
+        {etapa === 'prova' && questaoAtiva && !telaBloqueada && (
           <div className="layout-prova">
             
             {/* COLUNA ESQUERDA / TOPO (Mapa) */}
@@ -256,13 +369,7 @@ function Prova() {
                     <button
                       key={q.id}
                       onClick={() => setQuestaoAtual(idx)}
-                      style={{
-                        width: '100%', aspectRatio: '1/1', borderRadius: '50%',
-                        backgroundColor: bg, color: cor, border: borda,
-                        fontWeight: 'bold', fontSize: '15px', cursor: 'pointer',
-                        display: 'flex', justifyContent: 'center', alignItems: 'center',
-                        transition: 'all 0.2s', padding: 0
-                      }}
+                      style={{ width: '100%', aspectRatio: '1/1', borderRadius: '50%', backgroundColor: bg, color: cor, border: borda, fontWeight: 'bold', fontSize: '15px', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', transition: 'all 0.2s', padding: 0 }}
                     >
                       {idx + 1}
                     </button>
@@ -284,11 +391,7 @@ function Prova() {
 
               <hr className="legenda-mapa" style={{ margin: '20px 0', borderColor: '#e5e7eb' }} />
               
-              <button 
-                onClick={finalizarProva} 
-                className="botao-enviar-mapa"
-                style={{ width: '100%', padding: '12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '15px', boxShadow: '0 4px 6px rgba(16, 185, 129, 0.2)', marginTop: '10px' }}
-              >
+              <button onClick={finalizarProva} className="botao-enviar-mapa" style={{ width: '100%', padding: '12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '15px', boxShadow: '0 4px 6px rgba(16, 185, 129, 0.2)', marginTop: '10px' }}>
                 ✅ Enviar Prova
               </button>
             </div>
@@ -308,49 +411,23 @@ function Prova() {
                   return (
                     <label 
                       key={letra} 
-                      style={{ 
-                        display: 'flex', alignItems: 'center', gap: '15px', padding: '16px', 
-                        border: '2px solid', borderColor: isSelecionada ? '#4f46e5' : '#e5e7eb', 
-                        borderRadius: '8px', cursor: 'pointer', 
-                        backgroundColor: isSelecionada ? '#f5f7ff' : '#fff',
-                        transition: 'all 0.2s', wordBreak: 'break-word'
-                      }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '15px', padding: '16px', border: '2px solid', borderColor: isSelecionada ? '#4f46e5' : '#e5e7eb', borderRadius: '8px', cursor: 'pointer', backgroundColor: isSelecionada ? '#f5f7ff' : '#fff', transition: 'all 0.2s', wordBreak: 'break-word' }}
                     >
-                      <input 
-                        type="radio" 
-                        name={`questao-${questaoAtiva.id}`} 
-                        value={letra} 
-                        checked={isSelecionada} 
-                        onChange={() => marcarResposta(questaoAtiva.id, letra)} 
-                        style={{ transform: 'scale(1.4)', cursor: 'pointer', margin: 0, flexShrink: 0 }}
-                      />
-                      <strong style={{ color: isSelecionada ? '#4f46e5' : '#4b5563', fontSize: '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                        {letra})
-                      </strong>
+                      <input type="radio" name={`questao-${questaoAtiva.id}`} value={letra} checked={isSelecionada} onChange={() => marcarResposta(questaoAtiva.id, letra)} style={{ transform: 'scale(1.4)', cursor: 'pointer', margin: 0, flexShrink: 0 }} />
+                      <strong style={{ color: isSelecionada ? '#4f46e5' : '#4b5563', fontSize: '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>{letra})</strong>
                       <span style={{ color: '#111827', fontSize: '16px' }}>{texto}</span>
                     </label>
                   );
                 })}
               </div>
 
-              {/* ÚNICO BLOCO DE BOTÕES DE NAVEGAÇÃO */}
+              {/* BOTÕES DE NAVEGAÇÃO */}
               <div className="botoes-navegacao">
-                <button 
-                  onClick={irParaAnterior} 
-                  disabled={questaoAtual === 0}
-                  className="botao-nav botao-anterior"
-                >
-                  ⬅ Anterior
-                </button>
-                
+                <button onClick={irParaAnterior} disabled={questaoAtual === 0} className="botao-nav botao-anterior">⬅ Anterior</button>
                 {questaoAtual < questoes.length - 1 ? (
-                  <button onClick={irParaProxima} className="botao-nav botao-avancar">
-                    Avançar ➡
-                  </button>
+                  <button onClick={irParaProxima} className="botao-nav botao-avancar">Avançar ➡</button>
                 ) : (
-                  <button onClick={finalizarProva} className="botao-nav botao-finalizar">
-                    ✅ Finalizar
-                  </button>
+                  <button onClick={finalizarProva} className="botao-nav botao-finalizar">✅ Finalizar</button>
                 )}
               </div>
 
