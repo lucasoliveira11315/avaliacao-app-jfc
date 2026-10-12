@@ -23,7 +23,10 @@ function Prova() {
   const [respostasAluno, setRespostasAluno] = useState({});
   const [questaoAtual, setQuestaoAtual] = useState(0); 
 
-  // --- ESTADOS DO SISTEMA ANTI-COLA ---
+  // TEMPO RESTANTE (CRONÔMETRO)
+  const [tempoRestante, setTempoRestante] = useState(null); // em segundos
+
+  // ESTADOS ANTI-COLA
   const [eventosAntiCola, setEventosAntiCola] = useState([]);
   const [alertas, setAlertas] = useState(0);
   const [toast, setToast] = useState(null);
@@ -53,16 +56,44 @@ function Prova() {
       
       const dadosAvaliacao = { id: docSnap.id, ...docSnap.data() };
       if (!dadosAvaliacao.limiteAlertas) dadosAvaliacao.limiteAlertas = 3; 
+
+      // CHECAGEM DE AGENDAMENTO (DATA/HORA INÍCIO E FIM)
+      const agora = new Date();
+      if (dadosAvaliacao.dataInicio && agora < new Date(dadosAvaliacao.dataInicio)) {
+        const dataInicioFmt = new Date(dadosAvaliacao.dataInicio).toLocaleString('pt-BR');
+        setErro(`⏳ Esta avaliação ainda não está aberta. Estará disponível em: ${dataInicioFmt}`);
+        setCarregando(false);
+        return;
+      }
+
+      if (dadosAvaliacao.dataFim && agora > new Date(dadosAvaliacao.dataFim)) {
+        const dataFimFmt = new Date(dadosAvaliacao.dataFim).toLocaleString('pt-BR');
+        setErro(`🔒 Esta avaliação foi encerrada em: ${dataFimFmt}`);
+        setCarregando(false);
+        return;
+      }
+
       setAvaliacao(dadosAvaliacao);
 
-      // Carrega questões
+      // CARREGA E PROCESSA QUESTÕES
       const q = query(collection(db, "questoes"), where("avaliacaoId", "==", id));
       const querySnapshot = await getDocs(q);
-      const listaQuestoes = [];
+      let listaQuestoes = [];
       querySnapshot.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
+
+      // EMBARALHAR QUESTÕES SE CONFIGURADO
+      if (dadosAvaliacao.embaralharQuestoes) {
+        listaQuestoes = embaralharArray(listaQuestoes);
+      }
+
+      // EMBARALHAR ALTERNATIVAS (A, B, C, D) SE CONFIGURADO
+      if (dadosAvaliacao.embaralharOpcoes) {
+        listaQuestoes = listaQuestoes.map(embaralharOpcoesDaQuestao);
+      }
+
       setQuestoes(listaQuestoes);
 
-      // Carrega turmas do professor da avaliação
+      // CARREGA TURMAS
       if (dadosAvaliacao.professorId) {
         const qTurmas = query(collection(db, "turmas"), where("professorId", "==", dadosAvaliacao.professorId));
         const snapTurmas = await getDocs(qTurmas);
@@ -77,6 +108,70 @@ function Prova() {
     } finally {
       setCarregando(false);
     }
+  };
+
+  // FUNÇÕES AUXILIARES DE EMBARALHAMENTO
+  const embaralharArray = (arr) => {
+    const copiador = [...arr];
+    for (let i = copiador.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copiador[i], copiador[j]] = [copiador[j], copiador[i]];
+    }
+    return copiador;
+  };
+
+  const embaralharOpcoesDaQuestao = (q) => {
+    if (!q.opcoes) return q;
+    const entradas = Object.entries(q.opcoes); // [['A', 'textoA'], ['B', 'textoB'], ...]
+    const textoCorreto = q.opcoes[q.respostaCorreta];
+
+    const entradasEmbaralhadas = embaralharArray(entradas);
+    const letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const novasOpcoes = {};
+    let novaRespostaCorreta = 'A';
+
+    entradasEmbaralhadas.forEach(([_, texto], index) => {
+      const letraNova = letras[index];
+      novasOpcoes[letraNova] = texto;
+      if (texto === textoCorreto) {
+        novaRespostaCorreta = letraNova;
+      }
+    });
+
+    return {
+      ...q,
+      opcoes: novasOpcoes,
+      respostaCorreta: novaRespostaCorreta
+    };
+  };
+
+  // EFEITO DO CRONÔMETRO
+  useEffect(() => {
+    if (etapa !== 'prova' || !avaliacao?.tempoLimite || avaliacao.tempoLimite <= 0) return;
+
+    if (tempoRestante === null) {
+      setTempoRestante(avaliacao.tempoLimite * 60); // Converte minutos para segundos
+      return;
+    }
+
+    if (tempoRestante <= 0) {
+      alert("⏰ O tempo limite para a realização da prova esgotou! Suas respostas serão enviadas automaticamente.");
+      finalizarProva();
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setTempoRestante(prev => prev - 1);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [etapa, tempoRestante, avaliacao]);
+
+  const formatarTempo = (segundos) => {
+    if (segundos === null || segundos < 0) return '--:--';
+    const mins = Math.floor(segundos / 60);
+    const segs = segundos % 60;
+    return `${mins.toString().padStart(2, '0')}:${segs.toString().padStart(2, '0')}`;
   };
 
   const mostrarToast = (mensagem) => {
@@ -142,8 +237,8 @@ function Prova() {
   }, [etapa, avaliacao]);
 
   const forcarTelaCheiaEIniciar = async () => {
-    if (turmas.length > 0 && !turmaSelecionada) {
-      alert("Por favor, selecione sua turma para continuar.");
+    if (!turmaSelecionada.trim()) {
+      alert("Por favor, informe/selecione sua turma para iniciar a prova.");
       return;
     }
     try {
@@ -167,23 +262,29 @@ function Prova() {
     telaBloqueadaRef.current = false;
   };
 
-  const liberarAcessoLivre = (e) => {
+  const submeterIdentificacao = async (e) => {
     e.preventDefault();
-    if (alunoNome.trim().length < 3) return alert("Por favor, digite seu nome completo.");
-    forcarTelaCheiaEIniciar();
-  };
 
-  const fazerLoginAluno = async (e) => {
-    e.preventDefault();
-    try {
-      await signInWithEmailAndPassword(auth, email, senha);
+    if (!turmaSelecionada.trim()) {
+      return alert("Por favor, selecione ou informe sua turma.");
+    }
+
+    if (avaliacao.modoAcesso === 'livre') {
+      if (alunoNome.trim().length < 3) return alert("Por favor, digite seu nome completo.");
       forcarTelaCheiaEIniciar();
-    } catch (err) {
-      alert("Erro ao fazer login. Verifique e-mail e senha.");
+    } else {
+      if (usuarioLogado) {
+        forcarTelaCheiaEIniciar();
+      } else {
+        try {
+          await signInWithEmailAndPassword(auth, email, senha);
+          forcarTelaCheiaEIniciar();
+        } catch (err) {
+          alert("Erro ao fazer login. Verifique e-mail e senha.");
+        }
+      }
     }
   };
-
-  const iniciarProvaRestritaLogado = () => { forcarTelaCheiaEIniciar(); };
 
   const marcarResposta = (questaoId, letra) => {
     setRespostasAluno({ ...respostasAluno, [questaoId]: letra });
@@ -194,12 +295,14 @@ function Prova() {
 
   const finalizarProva = async () => {
     const qtdRespondidas = Object.keys(respostasAluno).length;
-    if (qtdRespondidas < questoes.length) {
-      const confirma = window.confirm(`Você respondeu ${qtdRespondidas} de ${questoes.length} questões. Tem certeza que deseja enviar assim mesmo?`);
-      if (!confirma) return;
-    } else {
-      const confirma = window.confirm("Deseja finalizar e enviar suas respostas?");
-      if (!confirma) return;
+    if (tempoRestante !== null && tempoRestante > 0) {
+      if (qtdRespondidas < questoes.length) {
+        const confirma = window.confirm(`Você respondeu ${qtdRespondidas} de ${questoes.length} questões. Tem certeza que deseja enviar assim mesmo?`);
+        if (!confirma) return;
+      } else {
+        const confirma = window.confirm("Deseja finalizar e enviar suas respostas?");
+        if (!confirma) return;
+      }
     }
 
     try {
@@ -222,9 +325,9 @@ function Prova() {
         avaliacaoId: avaliacao.id,
         avaliacaoNome: avaliacao.nome,
         professorId: avaliacao.professorId,
-        alunoNome: avaliacao.modoAcesso === 'restrito' ? usuarioLogado.displayName || usuarioLogado.email : alunoNome,
+        alunoNome: avaliacao.modoAcesso === 'restrito' ? (usuarioLogado?.displayName || usuarioLogado?.email) : alunoNome,
         alunoId: usuarioLogado ? usuarioLogado.uid : null,
-        turmaNome: turmaSelecionada || 'Geral',
+        turmaNome: turmaSelecionada.trim() || 'Geral',
         respostas: respostasAluno,
         acertos: acertosCount,
         totalQuestoes: questoes.length,
@@ -246,7 +349,7 @@ function Prova() {
   };
 
   if (carregando) return <div style={{ textAlign: 'center', marginTop: '50px' }}><h3>Carregando prova...</h3></div>;
-  if (erro) return <div style={{ textAlign: 'center', marginTop: '50px', color: 'red' }}><h3>{erro}</h3></div>;
+  if (erro) return <div style={{ textAlign: 'center', marginTop: '50px', color: '#dc2626', padding: '20px', backgroundColor: '#fef2f2', borderRadius: '8px', maxWidth: '600px', margin: '50px auto' }}><h3>{erro}</h3></div>;
 
   const questaoAtiva = questoes[questaoAtual];
 
@@ -266,7 +369,7 @@ function Prova() {
           <p style={{ fontSize: '20px', marginBottom: '10px' }}>Você saiu da tela cheia ou tirou o foco da aba da prova.</p>
           <p style={{ fontSize: '18px', color: '#fca5a5', marginBottom: '40px' }}>
             Esta é a sua infração <strong>{alertas} de {avaliacao.limiteAlertas}</strong> permitidas. <br/> 
-            Se atingir o limite, a prova será anulada e reiniciada.
+            Se atingir o limite, a prova será reiniciada.
           </p>
           <button onClick={reativarProva} style={{ padding: '18px 40px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '8px', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 10px rgba(59, 130, 246, 0.4)' }}>
             Voltar para a Prova em Tela Cheia
@@ -327,6 +430,14 @@ function Prova() {
             </span>
           )}
         </div>
+
+        {/* CRONÔMETRO NO CABEÇALHO */}
+        {etapa === 'prova' && avaliacao.tempoLimite > 0 && (
+          <div style={{ padding: '8px 16px', borderRadius: '8px', backgroundColor: tempoRestante <= 300 ? '#fef2f2' : '#f0fdf4', border: '2px solid', borderColor: tempoRestante <= 300 ? '#ef4444' : '#22c55e', color: tempoRestante <= 300 ? '#b91c1c' : '#15803d', fontWeight: 'bold', fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span>⏱️ Tempo Restante:</span>
+            <span>{formatarTempo(tempoRestante)}</span>
+          </div>
+        )}
       </div>
 
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
@@ -334,45 +445,83 @@ function Prova() {
         {(etapa === 'acesso' || etapa === 'finalizada') && (
           <div>
             
+            {/* ETAPA DE ACESSO */}
             {etapa === 'acesso' && (
               <div style={{ maxWidth: '600px', margin: '0 auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', textAlign: 'center' }}>
-                <h2 style={{ color: '#4f46e5', marginBottom: '20px' }}>Identificação Necessária</h2>
+                <h2 style={{ color: '#4f46e5', marginBottom: '20px' }}>Identificação do Estudante</h2>
                 
-                <form onSubmit={avaliacao.modoAcesso === 'livre' ? liberarAcessoLivre : fazerLoginAluno} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                <form onSubmit={submeterIdentificacao} style={{ display: 'flex', flexDirection: 'column', gap: '18px', textAlign: 'left' }}>
                   
-                  {/* SELEÇÃO OBRIGATÓRIA DA TURMA */}
-                  {turmas.length > 0 && (
-                    <div style={{ textAlign: 'left' }}>
-                      <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
-                        Selecione a sua Turma:
-                      </label>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
+                      🏫 Sua Turma: <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    
+                    {turmas.length > 0 ? (
                       <select 
                         value={turmaSelecionada} 
                         onChange={(e) => setTurmaSelecionada(e.target.value)}
                         required
-                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', backgroundColor: '#fff' }}
+                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', backgroundColor: '#fff', color: '#1f2937' }}
                       >
-                        <option value="">-- Selecione uma turma --</option>
+                        <option value="">-- Selecione sua Turma --</option>
                         {turmas.map(t => (
                           <option key={t.id} value={t.nome}>{t.nome}</option>
                         ))}
                       </select>
+                    ) : (
+                      <input 
+                        type="text" 
+                        placeholder="Digite sua Turma (ex: 3º Ano A)" 
+                        value={turmaSelecionada} 
+                        onChange={(e) => setTurmaSelecionada(e.target.value)}
+                        required 
+                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} 
+                      />
+                    )}
+                  </div>
+
+                  {avaliacao.modoAcesso === 'livre' && (
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
+                        👤 Nome Completo: <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input 
+                        type="text" 
+                        placeholder="Digite seu Nome Completo" 
+                        value={alunoNome} 
+                        onChange={(e) => setAlunoNome(e.target.value)} 
+                        required 
+                        style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} 
+                      />
                     </div>
                   )}
 
-                  {avaliacao.modoAcesso === 'livre' ? (
-                    <input type="text" placeholder="Digite seu Nome Completo" value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} required style={{ padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px' }} />
-                  ) : (
-                    <>
+                  {avaliacao.modoAcesso === 'restrito' && (
+                    <div>
                       {usuarioLogado ? (
-                        <p style={{ fontWeight: 'bold', color: '#10b981' }}>Logado como: {usuarioLogado.email}</p>
+                        <div style={{ backgroundColor: '#f0fdf4', padding: '12px', borderRadius: '6px', border: '1px solid #bbf7d0', color: '#166534', fontWeight: 'bold', fontSize: '14px' }}>
+                          ✅ Logado como: {usuarioLogado.email}
+                        </div>
                       ) : (
-                        <>
-                          <input type="email" placeholder="Seu E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required style={{ padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px' }} />
-                          <input type="password" placeholder="Sua Senha" value={senha} onChange={(e) => setSenha(e.target.value)} required style={{ padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px' }} />
-                        </>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>E-mail:</label>
+                            <input type="email" placeholder="Seu E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>Senha:</label>
+                            <input type="password" placeholder="Sua Senha" value={senha} onChange={(e) => setSenha(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
+                          </div>
+                        </div>
                       )}
-                    </>
+                    </div>
+                  )}
+
+                  {avaliacao.tempoLimite > 0 && (
+                    <div style={{ backgroundColor: '#eff6ff', padding: '12px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: '13px' }}>
+                      ⏱️ <strong>Atenção:</strong> Esta prova possui um tempo limite de <strong>{avaliacao.tempoLimite} minutos</strong>.
+                    </div>
                   )}
 
                   <button type="submit" style={{ padding: '14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', marginTop: '10px' }}>
@@ -384,7 +533,7 @@ function Prova() {
               </div>
             )}
 
-            {/* --- TELA DE RESULTADO APÓS FINALIZAR --- */}
+            {/* TELA DE RESULTADO */}
             {etapa === 'finalizada' && (() => {
               const total = questoes.length;
               let acertosCount = 0;
@@ -573,7 +722,7 @@ function Prova() {
           </div>
         )}
 
-        {/* --- ETAPA DA PROVA --- */}
+        {/* PROVA EM ANDAMENTO */}
         {etapa === 'prova' && questaoAtiva && !telaBloqueada && (
           <div className="layout-prova">
             

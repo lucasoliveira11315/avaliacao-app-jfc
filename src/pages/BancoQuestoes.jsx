@@ -10,7 +10,7 @@ function BancoQuestoes() {
   const [usuario, setUsuario] = useState(null);
   const navigate = useNavigate();
 
-  const [avaliacoes, setAvaliacoes] = useState([]);
+  const [avaliacoes, setAvaliacaoes] = useState([]);
   const [filtroAtual, setFiltroAtual] = useState(null);
   const [questoes, setQuestoes] = useState([]);
   const [carregando, setCarregando] = useState(false);
@@ -27,10 +27,15 @@ function BancoQuestoes() {
     enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: ''
   });
 
-  // NOVOS ESTADOS: Compartilhamento e Anti-Cola
+  // ESTADOS DE CONFIGURAÇÃO E SEGURANÇA DA AVALIAÇÃO
   const [modalCompartilhar, setModalCompartilhar] = useState(false);
   const [modoAcessoConfig, setModoAcessoConfig] = useState('livre');
   const [limiteAlertasConfig, setLimiteAlertasConfig] = useState(3);
+  const [tempoLimiteConfig, setTempoLimiteConfig] = useState(0); // Em minutos (0 = ilimitado)
+  const [dataInicioConfig, setDataInicioConfig] = useState('');
+  const [dataFimConfig, setDataFimConfig] = useState('');
+  const [embaralharQuestoesConfig, setEmbaralharQuestoesConfig] = useState(false);
+  const [embaralharOpcoesConfig, setEmbaralharOpcoesConfig] = useState(false);
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -53,7 +58,7 @@ function BancoQuestoes() {
         listaAvaliacoes.push({ id: docItem.id, ...docItem.data() });
       });
       listaAvaliacoes.sort((a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis());
-      setAvaliacoes(listaAvaliacoes);
+      setAvaliacaoes(listaAvaliacoes);
     } catch (erro) {
       console.error("Erro ao buscar avaliações:", erro);
     }
@@ -67,7 +72,6 @@ function BancoQuestoes() {
     setSelecionadas([]); 
     setExibindoFormNova(false);
     
-    // Agora o filtroAtual guarda a avaliação completa (com o modoAcesso e limiteAlertas)
     if (tipo === 'avaliacao') setFiltroAtual({ tipo: 'avaliacao', ...avaliacao });
     else if (tipo === 'todas') setFiltroAtual({ tipo: 'todas', id: 'todas', nome: 'Todas as Questões' });
     else if (tipo === 'avulsas') setFiltroAtual({ tipo: 'avulsas', id: 'avulsas', nome: 'Questões Avulsas' });
@@ -94,32 +98,38 @@ function BancoQuestoes() {
     }
   };
 
-  // --- FUNÇÕES DE COMPARTILHAMENTO E SEGURANÇA ---
   const abrirModalCompartilhar = () => {
-    // Puxa o modo atual e o limite de alertas do banco (padrões: livre e 3)
     setModoAcessoConfig(filtroAtual.modoAcesso || 'livre');
     setLimiteAlertasConfig(filtroAtual.limiteAlertas || 3);
+    setTempoLimiteConfig(filtroAtual.tempoLimite || 0);
+    setDataInicioConfig(filtroAtual.dataInicio || '');
+    setDataFimConfig(filtroAtual.dataFim || '');
+    setEmbaralharQuestoesConfig(!!filtroAtual.embaralharQuestoes);
+    setEmbaralharOpcoesConfig(!!filtroAtual.embaralharOpcoes);
     setModalCompartilhar(true);
   };
 
   const salvarModoAcesso = async () => {
     try {
-      await updateDoc(doc(db, "avaliacoes", filtroAtual.id), {
+      const dadosAtualizados = {
         modoAcesso: modoAcessoConfig,
-        limiteAlertas: limiteAlertasConfig
-      });
-      // Atualiza o estado local para refletir as mudanças instantaneamente
-      setFiltroAtual({ 
-        ...filtroAtual, 
-        modoAcesso: modoAcessoConfig,
-        limiteAlertas: limiteAlertasConfig
-      });
-      buscarAvaliacoes(usuario.uid); // Atualiza a barra lateral caso precisemos
+        limiteAlertas: Number(limiteAlertasConfig),
+        tempoLimite: Number(tempoLimiteConfig),
+        dataInicio: dataInicioConfig,
+        dataFim: dataFimConfig,
+        embaralharQuestoes: embaralharQuestoesConfig,
+        embaralharOpcoes: embaralharOpcoesConfig
+      };
+
+      await updateDoc(doc(db, "avaliacoes", filtroAtual.id), dadosAtualizados);
+      
+      setFiltroAtual({ ...filtroAtual, ...dadosAtualizados });
+      buscarAvaliacoes(usuario.uid);
       alert("Configurações salvas com sucesso!");
       setModalCompartilhar(false);
     } catch (erro) {
       console.error(erro);
-      alert("Erro ao salvar configuração.");
+      alert("Erro ao salvar configurações.");
     }
   };
 
@@ -129,7 +139,6 @@ function BancoQuestoes() {
     alert("Link copiado para a área de transferência!");
   };
 
-  // --- OUTRAS FUNÇÕES (CRUD Avaliação e Questão mantidos iguais) ---
   const excluirAvaliacaoAtual = async () => {
     if (filtroAtual?.tipo !== 'avaliacao') return;
     if (!window.confirm(`Tem certeza que deseja excluir a avaliação "${filtroAtual.nome}"?`)) return;
@@ -226,60 +235,124 @@ function BancoQuestoes() {
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
       
-      {/* MODAL DE COMPARTILHAMENTO E SEGURANÇA */}
+      {/* MODAL COMPLETO DE CONFIGURAÇÃO DA AVALIAÇÃO */}
       {modalCompartilhar && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '12px', width: '500px', maxWidth: '90%', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
-            <h2 style={{ marginTop: 0, color: '#333' }}>🔗 Compartilhar Avaliação</h2>
-            <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>Como os alunos acessarão esta prova?</p>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '12px', width: '560px', maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
+            <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '20px' }}>⚙️ Configurações & Compartilhamento</h2>
             
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
-              <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '15px', border: '1px solid', borderColor: modoAcessoConfig === 'livre' ? '#4f46e5' : '#ddd', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'livre' ? '#f5f7ff' : '#fff' }}>
+            {/* MODO DE ACESSO */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+              <strong style={{ color: '#334155', fontSize: '14px' }}>Como os alunos acessarão esta prova?</strong>
+              <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '12px', border: '1px solid', borderColor: modoAcessoConfig === 'livre' ? '#4f46e5' : '#e2e8f0', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'livre' ? '#f5f7ff' : '#fff' }}>
                 <input type="radio" name="modoAcesso" value="livre" checked={modoAcessoConfig === 'livre'} onChange={(e) => setModoAcessoConfig(e.target.value)} style={{ marginTop: '4px' }} />
                 <div>
-                  <strong style={{ display: 'block', color: '#333' }}>Acesso Livre (Apenas Nome)</strong>
-                  <span style={{ fontSize: '13px', color: '#666' }}>O aluno clica no link, digita o nome e faz a prova. Ideal para simulados rápidos.</span>
+                  <strong style={{ display: 'block', color: '#1e293b', fontSize: '14px' }}>Acesso Livre (Nome Completo)</strong>
+                  <span style={{ fontSize: '12px', color: '#64748b' }}>O aluno digita o nome e faz a prova. Ideal para simulados rápidos.</span>
                 </div>
               </label>
 
-              <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '15px', border: '1px solid', borderColor: modoAcessoConfig === 'restrito' ? '#4f46e5' : '#ddd', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'restrito' ? '#f5f7ff' : '#fff' }}>
+              <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '12px', border: '1px solid', borderColor: modoAcessoConfig === 'restrito' ? '#4f46e5' : '#e2e8f0', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'restrito' ? '#f5f7ff' : '#fff' }}>
                 <input type="radio" name="modoAcesso" value="restrito" checked={modoAcessoConfig === 'restrito'} onChange={(e) => setModoAcessoConfig(e.target.value)} style={{ marginTop: '4px' }} />
                 <div>
-                  <strong style={{ display: 'block', color: '#333' }}>Acesso Restrito (Login Obrigatório)</strong>
-                  <span style={{ fontSize: '13px', color: '#666' }}>O aluno precisa logar com e-mail e senha. Garante a identidade e salva histórico.</span>
+                  <strong style={{ display: 'block', color: '#1e293b', fontSize: '14px' }}>Acesso Restrito (Login e Senha)</strong>
+                  <span style={{ fontSize: '12px', color: '#64748b' }}>O aluno deve logar com e-mail cadastrado. Garante a identidade.</span>
                 </div>
               </label>
             </div>
 
-            {/* CAMPO NOVO: CONFIGURAÇÃO ANTI-COLA */}
-            <div style={{ marginBottom: '20px', backgroundColor: '#fef2f2', padding: '15px', borderRadius: '8px', border: '1px solid #fca5a5' }}>
-              <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#991b1b', fontSize: '14px' }}>
-                🛡️ Limite de Alertas Anti-Cola
-              </label>
-              <p style={{ fontSize: '12px', color: '#b91c1c', margin: '0 0 10px 0' }}>
-                Quantas vezes o aluno pode sair da tela cheia ou trocar de aba antes de a prova ser <strong>anulada e reiniciada</strong>?
-              </p>
-              <input 
-                type="number" 
-                min="1" 
-                max="20"
-                value={limiteAlertasConfig}
-                onChange={(e) => setLimiteAlertasConfig(Number(e.target.value))}
-                style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #f87171', fontSize: '14px', boxSizing: 'border-box' }}
-              />
+            {/* TEMPO LIMITE E ANTI-COLA */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
+              <div style={{ backgroundColor: '#eff6ff', padding: '12px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
+                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#1e40af', fontSize: '13px' }}>
+                  ⏱️ Tempo Limite (Minutos)
+                </label>
+                <input 
+                  type="number" 
+                  min="0" 
+                  max="300"
+                  value={tempoLimiteConfig}
+                  onChange={(e) => setTempoLimiteConfig(e.target.value)}
+                  placeholder="0 = Ilimitado"
+                  style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+                <span style={{ fontSize: '11px', color: '#3b82f6', marginTop: '4px', display: 'block' }}>0 = Sem cronômetro</span>
+              </div>
+
+              <div style={{ backgroundColor: '#fef2f2', padding: '12px', borderRadius: '8px', border: '1px solid #fca5a5' }}>
+                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#991b1b', fontSize: '13px' }}>
+                  🛡️ Limite Alertas Anti-Cola
+                </label>
+                <input 
+                  type="number" 
+                  min="1" 
+                  max="20"
+                  value={limiteAlertasConfig}
+                  onChange={(e) => setLimiteAlertasConfig(e.target.value)}
+                  style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #f87171', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+                <span style={{ fontSize: '11px', color: '#ef4444', marginTop: '4px', display: 'block' }}>Trocas de aba/saídas de tela</span>
+              </div>
             </div>
 
-            <div style={{ backgroundColor: '#f9f9f9', padding: '15px', borderRadius: '8px', marginBottom: '20px', border: '1px dashed #ccc' }}>
-              <strong style={{ display: 'block', marginBottom: '8px', fontSize: '13px', color: '#555' }}>Link da Prova:</strong>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <input type="text" readOnly value={`${window.location.origin}/prova/${filtroAtual.id}`} style={{ flex: 1, padding: '8px', borderRadius: '4px', border: '1px solid #ccc', backgroundColor: '#fff', color: '#555', fontSize: '13px' }} />
-                <button onClick={copiarLink} style={{ padding: '8px 16px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Copiar</button>
+            {/* AGENDAMENTO DE DATA E HORA */}
+            <div style={{ backgroundColor: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+              <strong style={{ display: 'block', color: '#334155', fontSize: '13px', marginBottom: '8px' }}>📅 Agendamento da Prova (Opcional):</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>Data/Hora Início:</span>
+                  <input 
+                    type="datetime-local" 
+                    value={dataInicioConfig} 
+                    onChange={(e) => setDataInicioConfig(e.target.value)}
+                    style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                  />
+                </div>
+                <div>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>Data/Hora Fim:</span>
+                  <input 
+                    type="datetime-local" 
+                    value={dataFimConfig} 
+                    onChange={(e) => setDataFimConfig(e.target.value)}
+                    style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* EMBARALHAMENTO */}
+            <div style={{ backgroundColor: '#f0fdf4', padding: '12px', borderRadius: '8px', border: '1px solid #bbf7d0', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <strong style={{ color: '#166534', fontSize: '13px' }}>🔀 Opções de Embaralhamento:</strong>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#15803d', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={embaralharQuestoesConfig} 
+                  onChange={(e) => setEmbaralharQuestoesConfig(e.target.checked)}
+                />
+                Embaralhar a ordem das Questões para cada aluno
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#15803d', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={embaralharOpcoesConfig} 
+                  onChange={(e) => setEmbaralharOpcoesConfig(e.target.checked)}
+                />
+                Embaralhar as alternativas (A, B, C, D) de cada questão
+              </label>
+            </div>
+
+            {/* LINK DA PROVA */}
+            <div style={{ backgroundColor: '#f9f9f9', padding: '12px', borderRadius: '8px', marginBottom: '20px', border: '1px dashed #ccc' }}>
+              <strong style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: '#555' }}>Link Direto da Prova:</strong>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input type="text" readOnly value={`${window.location.origin}/prova/${filtroAtual.id}`} style={{ flex: 1, padding: '8px', borderRadius: '4px', border: '1px solid #ccc', backgroundColor: '#fff', color: '#555', fontSize: '12px' }} />
+                <button onClick={copiarLink} style={{ padding: '8px 14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px' }}>Copiar</button>
               </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button onClick={() => setModalCompartilhar(false)} style={{ padding: '10px 20px', borderRadius: '4px', border: '1px solid #ccc', backgroundColor: 'transparent', cursor: 'pointer' }}>Cancelar</button>
-              <button onClick={salvarModoAcesso} style={{ padding: '10px 20px', borderRadius: '4px', border: 'none', backgroundColor: '#10b981', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>💾 Salvar Configuração</button>
+              <button onClick={() => setModalCompartilhar(false)} style={{ padding: '10px 18px', borderRadius: '6px', border: '1px solid #ccc', backgroundColor: 'transparent', cursor: 'pointer', fontSize: '14px' }}>Cancelar</button>
+              <button onClick={salvarModoAcesso} style={{ padding: '10px 18px', borderRadius: '6px', border: 'none', backgroundColor: '#10b981', color: 'white', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}>💾 Salvar Configurações</button>
             </div>
           </div>
         </div>
@@ -320,50 +393,46 @@ function BancoQuestoes() {
             ) : (
               <>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
-  
-  {/* Título da Avaliação na linha de cima */}
-  <h2 style={{ margin: 0, color: '#333', wordBreak: 'break-word' }}>
-    {filtroAtual.nome}
-  </h2>
-  
-{/* Grupo de Botões forçados a ficar na mesma linha sem quebra */}
-<div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', width: '100%' }}>
-  {filtroAtual.tipo === 'avaliacao' && (
-    <>
-      <button 
-        onClick={abrirModalCompartilhar} 
-        style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
-      >
-        🔗 Compartilhar / Acesso
-      </button>
+                  <h2 style={{ margin: 0, color: '#333', wordBreak: 'break-word' }}>
+                    {filtroAtual.nome}
+                  </h2>
+                  
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', width: '100%' }}>
+                    {filtroAtual.tipo === 'avaliacao' && (
+                      <>
+                        <button 
+                          onClick={abrirModalCompartilhar} 
+                          style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
+                        >
+                          ⚙️ Configurações / Link
+                        </button>
 
-      <button 
-        onClick={() => navigate(`/resultados/${filtroAtual.id}`)} 
-        style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
-      >
-        📊 Ver Resultados / Provas
-      </button>
-    </>
-  )}
+                        <button 
+                          onClick={() => navigate(`/resultados/${filtroAtual.id}`)} 
+                          style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
+                        >
+                          📊 Ver Resultados / Provas
+                        </button>
+                      </>
+                    )}
 
-  <button 
-    onClick={() => setExibindoFormNova(!exibindoFormNova)} 
-    style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}
-  >
-    {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
-  </button>
+                    <button 
+                      onClick={() => setExibindoFormNova(!exibindoFormNova)} 
+                      style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}
+                    >
+                      {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
+                    </button>
 
-  {filtroAtual.tipo === 'avaliacao' && (
-    <button 
-      onClick={excluirAvaliacaoAtual} 
-      style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
-    >
-      🗑️ Excluir Avaliação
-    </button>
-  )}
-</div>
-
-</div>
+                    {filtroAtual.tipo === 'avaliacao' && (
+                      <button 
+                        onClick={excluirAvaliacaoAtual} 
+                        style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
+                      >
+                        🗑️ Excluir Avaliação
+                      </button>
+                    )}
+                  </div>
+                </div>
 
                 {exibindoFormNova && (
                   <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
