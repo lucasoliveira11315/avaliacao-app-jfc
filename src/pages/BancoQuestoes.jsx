@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, query, where, getDocs, doc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, deleteDoc, updateDoc, addDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -15,10 +15,20 @@ function BancoQuestoes() {
   const [questoes, setQuestoes] = useState([]);
   const [carregando, setCarregando] = useState(false);
 
-  // NOVOS ESTADOS: Busca e Edição
+  // Estados de Busca
   const [termoBusca, setTermoBusca] = useState('');
+  const [buscaAvaliacao, setBuscaAvaliacao] = useState(''); // NOVO: Busca na barra lateral
+
+  // Estados de Edição
   const [editandoId, setEditandoId] = useState(null);
   const [questaoEditada, setQuestaoEditada] = useState(null);
+
+  // NOVOS ESTADOS: Ações em Lote e Criação
+  const [selecionadas, setSelecionadas] = useState([]); // Guarda os IDs das questões marcadas
+  const [exibindoFormNova, setExibindoFormNova] = useState(false);
+  const [novaQuestao, setNovaQuestao] = useState({
+    enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: ''
+  });
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -50,12 +60,14 @@ function BancoQuestoes() {
   const carregarQuestoes = async (tipo, avaliacao = null) => {
     setCarregando(true);
     setQuestoes([]);
-    setTermoBusca(''); // Limpa a busca ao trocar de pasta
+    setTermoBusca('');
     setEditandoId(null);
+    setSelecionadas([]); // Limpa a seleção ao trocar de pasta
+    setExibindoFormNova(false);
     
     if (tipo === 'avaliacao') setFiltroAtual({ tipo: 'avaliacao', id: avaliacao.id, nome: avaliacao.nome });
     else if (tipo === 'todas') setFiltroAtual({ tipo: 'todas', id: 'todas', nome: 'Todas as Questões' });
-    else if (tipo === 'avulsas') setFiltroAtual({ tipo: 'avulsas', id: 'avulsas', nome: 'Questões Avulsas (Sem Avaliação)' });
+    else if (tipo === 'avulsas') setFiltroAtual({ tipo: 'avulsas', id: 'avulsas', nome: 'Questões Avulsas' });
 
     try {
       let q = (tipo === 'avaliacao') 
@@ -79,57 +91,43 @@ function BancoQuestoes() {
     }
   };
 
-  // --- NOVA FUNÇÃO: Excluir Avaliação (Com ou Sem as Questões) ---
+  // --- FUNÇÕES DE EXCLUSÃO DE AVALIAÇÃO ---
   const excluirAvaliacaoAtual = async () => {
     if (filtroAtual?.tipo !== 'avaliacao') return;
-
     const confirma1 = window.confirm(`Tem certeza que deseja excluir a avaliação "${filtroAtual.nome}"?`);
     if (!confirma1) return;
 
     const apagarQuestoesJunto = window.confirm(
-      "Deseja excluir também TODAS as questões vinculadas a ela?\n\n" +
-      "[OK] = Excluir a avaliação E APAGAR as questões.\n" +
-      "[Cancelar] = Excluir apenas a avaliação (as questões ficarão 'Avulsas')."
+      "Deseja excluir também TODAS as questões vinculadas a ela?\n\n[OK] = Apagar as questões.\n[Cancelar] = Preservar as questões como Avulsas."
     );
 
     try {
-      // 1. Apaga a avaliação em si
       await deleteDoc(doc(db, "avaliacoes", filtroAtual.id));
-
-      // 2. Lida com as questões
       if (apagarQuestoesJunto) {
-        for (const q of questoes) {
-          await deleteDoc(doc(db, "questoes", q.id));
-        }
+        for (const q of questoes) await deleteDoc(doc(db, "questoes", q.id));
       } else {
-        for (const q of questoes) {
-          await updateDoc(doc(db, "questoes", q.id), { avaliacaoId: null, avaliacaoNome: null });
-        }
+        for (const q of questoes) await updateDoc(doc(db, "questoes", q.id), { avaliacaoId: null, avaliacaoNome: null });
       }
-
-      alert("Avaliação excluída com sucesso!");
+      alert("Avaliação excluída!");
       setFiltroAtual(null);
       buscarAvaliacoes(usuario.uid);
     } catch (erro) {
       console.error(erro);
-      alert("Erro ao excluir avaliação.");
     }
   };
 
-  // --- FUNÇÕES DE QUESTÃO (Excluir e Editar) ---
+  // --- FUNÇÕES DE QUESTÃO (CRUD Básico) ---
   const excluirQuestao = async (idQuestao) => {
-    if (!window.confirm("Tem certeza que deseja excluir esta questão?")) return;
+    if (!window.confirm("Excluir esta questão?")) return;
     try {
       await deleteDoc(doc(db, "questoes", idQuestao));
       setQuestoes(questoes.filter(q => q.id !== idQuestao));
-    } catch (erro) {
-      console.error(erro);
-    }
+    } catch (erro) { console.error(erro); }
   };
 
   const iniciarEdicao = (questao) => {
     setEditandoId(questao.id);
-    setQuestaoEditada(JSON.parse(JSON.stringify(questao))); // Cria uma cópia profunda
+    setQuestaoEditada(JSON.parse(JSON.stringify(questao)));
   };
 
   const salvarEdicao = async () => {
@@ -139,15 +137,113 @@ function BancoQuestoes() {
         opcoes: questaoEditada.opcoes,
         respostaCorreta: questaoEditada.respostaCorreta
       });
-      // Atualiza a tela
       setQuestoes(questoes.map(q => q.id === questaoEditada.id ? questaoEditada : q));
       setEditandoId(null);
-      alert("Questão atualizada!");
+    } catch (erro) { console.error(erro); }
+  };
+
+  // --- NOVAS FUNÇÕES: Adicionar Questão Manual no Banco ---
+  const salvarNovaQuestao = async () => {
+    if (!novaQuestao.enunciado) return alert("O enunciado não pode ser vazio.");
+    
+    // Pega o nome da avaliação escolhida (se houver) para salvar junto
+    const avaliacaoSelecionadaObj = avaliacoes.find(a => a.id === novaQuestao.avaliacaoId);
+    const avaliacaoNome = avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null;
+
+    try {
+      const docRef = await addDoc(collection(db, "questoes"), {
+        enunciado: novaQuestao.enunciado,
+        opcoes: novaQuestao.opcoes,
+        respostaCorreta: novaQuestao.respostaCorreta,
+        avaliacaoId: novaQuestao.avaliacaoId || null,
+        avaliacaoNome: avaliacaoNome,
+        professorId: usuario.uid,
+        dataCriacao: new Date(),
+        origem: 'manual_banco'
+      });
+      
+      const questaoSalva = { id: docRef.id, ...novaQuestao, avaliacaoId: novaQuestao.avaliacaoId || null, avaliacaoNome };
+      
+      // Se a nova questão pertencer à pasta que estamos visualizando, adiciona ela na tela
+      if (filtroAtual?.id === 'todas' || filtroAtual?.id === questaoSalva.avaliacaoId || (!questaoSalva.avaliacaoId && filtroAtual?.id === 'avulsas')) {
+        setQuestoes([questaoSalva, ...questoes]);
+      }
+      
+      alert("Questão adicionada com sucesso!");
+      setExibindoFormNova(false);
+      setNovaQuestao({ enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', avaliacaoId: '' });
     } catch (erro) {
       console.error(erro);
-      alert("Erro ao salvar edição.");
     }
   };
+
+  // --- NOVAS FUNÇÕES: Ações em Lote ---
+  const alternarSelecao = (idQuestao) => {
+    if (selecionadas.includes(idQuestao)) {
+      setSelecionadas(selecionadas.filter(id => id !== idQuestao));
+    } else {
+      setSelecionadas([...selecionadas, idQuestao]);
+    }
+  };
+
+  const alternarSelecionarTodas = () => {
+    if (selecionadas.length === questoesFiltradas.length) setSelecionadas([]);
+    else setSelecionadas(questoesFiltradas.map(q => q.id));
+  };
+
+  const excluirSelecionadasLote = async () => {
+    if (!window.confirm(`Tem certeza que deseja excluir as ${selecionadas.length} questões selecionadas permanentemente?`)) return;
+    try {
+      for (const id of selecionadas) {
+        await deleteDoc(doc(db, "questoes", id));
+      }
+      setQuestoes(questoes.filter(q => !selecionadas.includes(q.id)));
+      setSelecionadas([]);
+      alert("Questões excluídas com sucesso!");
+    } catch (erro) {
+      console.error(erro);
+    }
+  };
+
+  const criarAvaliacaoDasSelecionadas = async () => {
+    const nome = prompt("Dê um nome para a NOVA Avaliação que será criada com essas questões:");
+    if (!nome) return;
+
+    try {
+      // 1. Cria a nova avaliação
+      const docRefAv = await addDoc(collection(db, "avaliacoes"), {
+        nome: nome,
+        professorId: usuario.uid,
+        dataCriacao: new Date()
+      });
+      
+      // 2. Copia as questões selecionadas para a nova avaliação
+      const questoesParaCopiar = questoes.filter(q => selecionadas.includes(q.id));
+      for (const q of questoesParaCopiar) {
+        await addDoc(collection(db, "questoes"), {
+          enunciado: q.enunciado,
+          opcoes: q.opcoes,
+          respostaCorreta: q.respostaCorreta,
+          avaliacaoId: docRefAv.id,
+          avaliacaoNome: nome,
+          professorId: usuario.uid,
+          dataCriacao: new Date(),
+          origem: 'copia_banco'
+        });
+      }
+      
+      alert(`Avaliação "${nome}" montada com sucesso usando as ${selecionadas.length} questões!`);
+      setSelecionadas([]);
+      buscarAvaliacoes(usuario.uid); // Atualiza a barra lateral
+    } catch (erro) {
+      console.error(erro);
+    }
+  };
+
+
+  // --- FILTROS DE TELA ---
+  const avaliacoesFiltradas = avaliacoes.filter(av => av.nome.toLowerCase().includes(buscaAvaliacao.toLowerCase()));
+  const questoesFiltradas = questoes.filter(q => q.enunciado.toLowerCase().includes(termoBusca.toLowerCase()));
 
   const estiloBotaoFiltro = (idDoBotao) => ({
     width: '100%', textAlign: 'left', padding: '12px', borderRadius: '6px', cursor: 'pointer', border: 'none', marginBottom: '8px',
@@ -157,11 +253,6 @@ function BancoQuestoes() {
     borderLeft: filtroAtual?.id === idDoBotao ? '4px solid #4f46e5' : '1px solid #ddd',
     boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
   });
-
-  // Aplica o filtro de busca textual
-  const questoesFiltradas = questoes.filter(q => 
-    q.enunciado.toLowerCase().includes(termoBusca.toLowerCase())
-  );
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto' }}>
@@ -177,23 +268,36 @@ function BancoQuestoes() {
           ⬅ Voltar para o Dashboard
         </button>
       </div>
-      
       <hr style={{ margin: '0 0 20px 0' }}/>
 
       {usuario ? (
         <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start' }}>
           
+          {/* MENU LATERAL */}
           <div style={{ width: '300px', backgroundColor: '#f9f9f9', padding: '15px', borderRadius: '8px', border: '1px solid #ddd' }}>
             <h2 style={{ fontSize: '16px', marginTop: 0, color: '#666' }}>Filtros Globais</h2>
             <button onClick={() => carregarQuestoes('todas')} style={estiloBotaoFiltro('todas')}>🌐 Todas as Questões</button>
             <button onClick={() => carregarQuestoes('avulsas')} style={estiloBotaoFiltro('avulsas')}>📌 Questões Avulsas</button>
+            
             <hr style={{ margin: '15px 0', border: 'none', borderTop: '1px solid #ccc' }}/>
             <h2 style={{ fontSize: '16px', color: '#666' }}>Por Avaliação</h2>
-            {avaliacoes.map((av) => (
+            
+            {/* NOVO: Busca de Avaliações */}
+            <input 
+              type="text" 
+              placeholder="🔍 Buscar avaliação..." 
+              value={buscaAvaliacao}
+              onChange={(e) => setBuscaAvaliacao(e.target.value)}
+              style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', marginBottom: '10px', boxSizing: 'border-box' }}
+            />
+
+            {avaliacoesFiltradas.map((av) => (
               <button key={av.id} onClick={() => carregarQuestoes('avaliacao', av)} style={estiloBotaoFiltro(av.id)}>{av.nome}</button>
             ))}
+            {avaliacoesFiltradas.length === 0 && <p style={{ fontSize: '12px', color: '#888' }}>Nenhuma avaliação encontrada.</p>}
           </div>
 
+          {/* ÁREA PRINCIPAL */}
           <div style={{ flex: 1, backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', minHeight: '500px' }}>
             
             {!filtroAtual ? (
@@ -205,64 +309,96 @@ function BancoQuestoes() {
             ) : (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                  <div>
-                    <h2 style={{ margin: 0, color: '#333', display: 'flex', alignItems: 'center', gap: '15px' }}>
-                      {filtroAtual.nome}
-                      {filtroAtual.tipo === 'avaliacao' && (
-                        <button onClick={excluirAvaliacaoAtual} style={{ padding: '6px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>
-                          🗑️ Excluir Avaliação
-                        </button>
-                      )}
-                    </h2>
+                  <h2 style={{ margin: 0, color: '#333', display: 'flex', alignItems: 'center', gap: '15px' }}>
+                    {filtroAtual.nome}
+                    {filtroAtual.tipo === 'avaliacao' && (
+                      <button onClick={excluirAvaliacaoAtual} style={{ padding: '6px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>
+                        🗑️ Excluir Avaliação
+                      </button>
+                    )}
+                  </h2>
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    <button 
+                      onClick={() => setExibindoFormNova(!exibindoFormNova)}
+                      style={{ padding: '8px 16px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer' }}
+                    >
+                      {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
+                    </button>
                   </div>
-                  <span style={{ backgroundColor: '#eef2ff', color: '#4f46e5', padding: '5px 10px', borderRadius: '20px', fontSize: '14px', fontWeight: 'bold' }}>
-                    {questoesFiltradas.length} questões
-                  </span>
                 </div>
 
-                {/* NOVO: Barra de Busca */}
-                <input 
-                  type="text" 
-                  placeholder="🔍 Buscar palavra no enunciado..." 
-                  value={termoBusca}
-                  onChange={(e) => setTermoBusca(e.target.value)}
-                  style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', fontSize: '15px', boxSizing: 'border-box' }}
-                />
+                {/* NOVO: Formulário de Adição Rápida */}
+                {exibindoFormNova && (
+                  <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
+                    <h3 style={{ marginTop: 0, color: '#065f46' }}>Criar Questão</h3>
+                    <div style={{ backgroundColor: 'white', marginBottom: '15px' }}>
+                      <ReactQuill theme="snow" value={novaQuestao.enunciado} onChange={(val) => setNovaQuestao({...novaQuestao, enunciado: val})} />
+                    </div>
+                    {Object.keys(novaQuestao.opcoes).map((letra) => (
+                      <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
+                        <strong>{letra})</strong>
+                        <input type="text" value={novaQuestao.opcoes[letra]} onChange={(e) => setNovaQuestao({...novaQuestao, opcoes: { ...novaQuestao.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                      </div>
+                    ))}
+                    <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                      <div>
+                        <strong>Correta: </strong>
+                        <select value={novaQuestao.respostaCorreta} onChange={(e) => setNovaQuestao({...novaQuestao, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px', marginRight: '20px' }}>
+                          {Object.keys(novaQuestao.opcoes).map(letra => <option key={letra} value={letra}>{letra}</option>)}
+                        </select>
+
+                        <strong>Vincular à Avaliação (Opcional): </strong>
+                        <select value={novaQuestao.avaliacaoId} onChange={(e) => setNovaQuestao({...novaQuestao, avaliacaoId: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>
+                          <option value="">-- Nenhuma (Avulsa) --</option>
+                          {avaliacoes.map(av => <option key={av.id} value={av.id}>{av.nome}</option>)}
+                        </select>
+                      </div>
+                      <button onClick={salvarNovaQuestao} style={{ padding: '10px 20px', backgroundColor: '#059669', color: 'white', fontWeight: 'bold', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>💾 Salvar Questão</button>
+                    </div>
+                  </div>
+                )}
+
+                <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }}/>
+
+                {/* NOVO: Barra de Ações em Lote */}
+                {questoesFiltradas.length > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', padding: '10px', backgroundColor: '#f3f4f6', borderRadius: '6px' }}>
+                    <div>
+                      <input type="checkbox" id="selecionarTodas" checked={selecionadas.length === questoesFiltradas.length && questoesFiltradas.length > 0} onChange={alternarSelecionarTodas} style={{ marginRight: '10px', transform: 'scale(1.2)' }} />
+                      <label htmlFor="selecionarTodas" style={{ fontWeight: 'bold', cursor: 'pointer' }}>Selecionar Todas</label>
+                      <span style={{ marginLeft: '15px', color: '#555' }}>({selecionadas.length} selecionadas)</span>
+                    </div>
+
+                    {selecionadas.length > 0 && (
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <button onClick={criarAvaliacaoDasSelecionadas} style={{ padding: '8px 16px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                          📑 Criar Avaliação com Selecionadas
+                        </button>
+                        <button onClick={excluirSelecionadasLote} style={{ padding: '8px 16px', backgroundColor: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                          🗑️ Excluir Selecionadas
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   {questoesFiltradas.map((q, index) => (
-                    <div key={q.id} style={{ border: '1px solid #eee', padding: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
+                    <div key={q.id} style={{ border: '1px solid', borderColor: selecionadas.includes(q.id) ? '#4f46e5' : '#eee', padding: '20px', borderRadius: '8px', backgroundColor: selecionadas.includes(q.id) ? '#f5f7ff' : '#fafafa' }}>
                       
-                      {/* SE ESTIVER EM MODO DE EDIÇÃO */}
                       {editandoId === q.id ? (
                         <div style={{ backgroundColor: 'white', padding: '15px', border: '2px solid #4f46e5', borderRadius: '8px' }}>
-                          <div style={{ marginBottom: '15px' }}>
-                            <ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({...questaoEditada, enunciado: val})} />
-                          </div>
-                          
+                          <div style={{ marginBottom: '15px' }}><ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({...questaoEditada, enunciado: val})} /></div>
                           {Object.keys(questaoEditada.opcoes).map((letra) => (
                             <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
                               <strong>{letra})</strong>
-                              <input 
-                                type="text" 
-                                value={questaoEditada.opcoes[letra]} 
-                                onChange={(e) => setQuestaoEditada({
-                                  ...questaoEditada, 
-                                  opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value }
-                                })} 
-                                style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} 
-                              />
+                              <input type="text" value={questaoEditada.opcoes[letra]} onChange={(e) => setQuestaoEditada({...questaoEditada, opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
                             </div>
                           ))}
-
                           <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between' }}>
                             <div>
                               <strong>Correta: </strong>
-                              <select 
-                                value={questaoEditada.respostaCorreta} 
-                                onChange={(e) => setQuestaoEditada({...questaoEditada, respostaCorreta: e.target.value})}
-                                style={{ padding: '6px', marginLeft: '10px' }}
-                              >
+                              <select value={questaoEditada.respostaCorreta} onChange={(e) => setQuestaoEditada({...questaoEditada, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>
                                 {Object.keys(questaoEditada.opcoes).map(letra => <option key={letra} value={letra}>{letra}</option>)}
                               </select>
                             </div>
@@ -273,26 +409,23 @@ function BancoQuestoes() {
                           </div>
                         </div>
                       ) : (
-                        /* MODO DE VISUALIZAÇÃO NORMAL */
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                            <span style={{ fontWeight: 'bold', color: '#555' }}>
-                              Questão {index + 1} 
-                              {filtroAtual.tipo === 'todas' && q.avaliacaoNome && <span style={{ fontWeight: 'normal', fontSize: '12px', color: '#888', marginLeft: '10px' }}>(Origem: {q.avaliacaoNome})</span>}
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              {/* NOVO: Checkbox de Seleção */}
+                              <input type="checkbox" checked={selecionadas.includes(q.id)} onChange={() => alternarSelecao(q.id)} style={{ transform: 'scale(1.3)', cursor: 'pointer' }} />
+                              <span style={{ fontWeight: 'bold', color: '#555' }}>
+                                Questão {index + 1} 
+                                {filtroAtual.tipo === 'todas' && q.avaliacaoNome && <span style={{ fontWeight: 'normal', fontSize: '12px', color: '#888', marginLeft: '10px' }}>(Origem: {q.avaliacaoNome})</span>}
+                              </span>
+                            </div>
                             
                             <div style={{ display: 'flex', gap: '10px' }}>
-                              <button onClick={() => iniciarEdicao(q)} style={{ backgroundColor: '#eef2ff', border: '1px solid #a5b4fc', color: '#4f46e5', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
-                                ✏️ Editar
-                              </button>
-                              <button onClick={() => excluirQuestao(q.id)} style={{ backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#dc2626', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
-                                🗑️ Excluir
-                              </button>
+                              <button onClick={() => iniciarEdicao(q)} style={{ backgroundColor: '#eef2ff', border: '1px solid #a5b4fc', color: '#4f46e5', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>✏️ Editar</button>
+                              <button onClick={() => excluirQuestao(q.id)} style={{ backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#dc2626', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>🗑️ Excluir</button>
                             </div>
                           </div>
-
                           <div className="quill-content" style={{ marginBottom: '15px', fontSize: '16px', maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: q.enunciado }} />
-
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             {Object.entries(q.opcoes).map(([letra, texto]) => {
                               const isCorreta = q.respostaCorreta === letra;
@@ -307,10 +440,9 @@ function BancoQuestoes() {
                           </div>
                         </>
                       )}
-
                     </div>
                   ))}
-                  {questoesFiltradas.length === 0 && <p style={{ color: '#777' }}>Nenhuma questão encontrada para esta busca.</p>}
+                  {questoesFiltradas.length === 0 && <p style={{ color: '#777' }}>Nenhuma questão.</p>}
                 </div>
               </>
             )}
