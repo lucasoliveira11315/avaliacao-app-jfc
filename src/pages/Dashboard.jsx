@@ -285,6 +285,12 @@ function Dashboard() {
               📚 Ver Banco de Questões
             </button>
             <button 
+    onClick={() => navigate('/turmas')} 
+    style={{ padding: '12px 20px', backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}
+  >
+    🏫 Gerenciar Turmas
+  </button>
+            <button 
               onClick={lidarComLogout} 
               style={{ padding: '8px 16px', cursor: 'pointer', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px' }}
             >
