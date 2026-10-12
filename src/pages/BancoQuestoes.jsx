@@ -295,27 +295,32 @@ function BancoQuestoes() {
               <p>Carregando questões...</p>
             ) : (
               <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-                    <h2 style={{ margin: 0, color: '#333' }}>{filtroAtual.nome}</h2>
-                    
-                    {/* NOVO: Botões de Ação da Avaliação */}
-                    {filtroAtual.tipo === 'avaliacao' && (
-                      <>
-                        <button onClick={abrirModalCompartilhar} style={{ padding: '6px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
-                          🔗 Compartilhar / Acesso
-                        </button>
-                        <button onClick={excluirAvaliacaoAtual} style={{ padding: '6px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
-                          🗑️ Excluir Avaliação
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  
-                  <button onClick={() => setExibindoFormNova(!exibindoFormNova)} style={{ padding: '8px 16px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer' }}>
-                    {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
-                  </button>
-                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
+  
+  {/* Título da Avaliação na linha de cima */}
+  <h2 style={{ margin: 0, color: '#333', wordBreak: 'break-word' }}>
+    {filtroAtual.nome}
+  </h2>
+  
+  {/* Grupo de Botões na linha de baixo */}
+  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+    {filtroAtual.tipo === 'avaliacao' && (
+      <>
+        <button onClick={abrirModalCompartilhar} style={{ whiteSpace: 'nowrap', padding: '8px 16px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
+          🔗 Compartilhar / Acesso
+        </button>
+        <button onClick={excluirAvaliacaoAtual} style={{ whiteSpace: 'nowrap', padding: '8px 16px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
+          🗑️ Excluir Avaliação
+        </button>
+      </>
+    )}
+    
+    <button onClick={() => setExibindoFormNova(!exibindoFormNova)} style={{ whiteSpace: 'nowrap', padding: '8px 16px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}>
+      {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
+    </button>
+  </div>
+
+</div>
 
                 {exibindoFormNova && (
                   <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
