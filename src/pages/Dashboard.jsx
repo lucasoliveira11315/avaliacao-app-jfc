@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { signOut, onAuthStateChanged } from 'firebase/auth';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { GoogleGenAI } from '@google/genai';
 
@@ -12,10 +12,13 @@ const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
 function Dashboard() {
   const [usuario, setUsuario] = useState(null);
+  const [autorizado, setAutorizado] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [verificandoAcesso, setVerificandoAcesso] = useState(true);
   const navigate = useNavigate();
 
   // Estados da Inserção Manual
-  const [tipoManual, setTipoManual] = useState('multipla'); // 'multipla' ou 'discursiva'
+  const [tipoManual, setTipoManual] = useState('multipla');
   const [enunciado, setEnunciado] = useState('');
   const [opcoes, setOpcoes] = useState(['', '', '', '']); 
   const [indiceCorreta, setIndiceCorreta] = useState(0);
@@ -36,11 +39,36 @@ function Dashboard() {
   const [avaliacaoIdAtual, setAvaliacaoIdAtual] = useState(null);
 
   useEffect(() => {
-    const cancelar = onAuthStateChanged(auth, (user) => {
+    const cancelar = onAuthStateChanged(auth, async (user) => {
       if (user) {
         setUsuario(user);
-        buscarModelosIA();
+        const emailUser = user.email ? user.email.toLowerCase() : '';
+
+        try {
+          // Consulta o cadastro na coleção 'professores' pelo e-mail
+          const docRef = doc(db, 'professores', emailUser);
+          const docSnap = await getDoc(docRef);
+
+          if (docSnap.exists()) {
+            const dados = docSnap.data();
+            setAutorizado(true);
+            if (dados.role === 'admin') {
+              setIsAdmin(true);
+            }
+            buscarModelosIA();
+          } else {
+            setAutorizado(false);
+            setIsAdmin(false);
+          }
+        } catch (e) {
+          console.error("Erro ao verificar permissão:", e);
+          setAutorizado(false);
+        } finally {
+          setVerificandoAcesso(false);
+        }
       } else {
+        setAutorizado(false);
+        setVerificandoAcesso(false);
         navigate('/');
       }
     });
@@ -281,13 +309,46 @@ function Dashboard() {
     setAvaliacaoIdAtual(null);
   };
 
+  if (verificandoAcesso) {
+    return (
+      <div style={{ textAlign: 'center', marginTop: '80px', fontFamily: 'sans-serif' }}>
+        <h3>Verificando permissões de acesso...</h3>
+      </div>
+    );
+  }
+
+  if (!autorizado) {
+    return (
+      <div style={{ maxWidth: '500px', margin: '80px auto', padding: '30px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', textAlign: 'center', fontFamily: 'sans-serif' }}>
+        <h2 style={{ color: '#dc2626', marginTop: 0 }}>⛔ Acesso Restrito</h2>
+        <p style={{ color: '#991b1b', lineHeight: '1.5' }}>
+          A conta <strong>{usuario?.email}</strong> não possui autorização para acessar o sistema.
+        </p>
+        <p style={{ fontSize: '14px', color: '#7f1d1d', marginBottom: '25px' }}>
+          Solicite a liberação do seu e-mail ao administrador do sistema.
+        </p>
+        <button onClick={lidarComLogout} style={{ padding: '10px 20px', backgroundColor: '#dc2626', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
+          Sair / Trocar de Conta
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1000px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
         <h1>Painel do Professor</h1>
         
         {usuario && (
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            {isAdmin && (
+              <button 
+                onClick={() => navigate('/gerenciar-acessos')} 
+                style={{ padding: '8px 16px', cursor: 'pointer', backgroundColor: '#8b5cf6', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}
+              >
+                🔑 Liberar Acessos
+              </button>
+            )}
             <button 
               onClick={() => navigate('/banco')} 
               style={{ padding: '8px 16px', cursor: 'pointer', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}
@@ -312,7 +373,7 @@ function Dashboard() {
       
       {usuario ? (
         <>
-          <p>Olá, <strong>{usuario.displayName}</strong>.</p>
+          <p>Olá, <strong>{usuario.displayName || usuario.email}</strong>.</p>
           <hr style={{ margin: '20px 0' }}/>
 
           <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
@@ -322,8 +383,7 @@ function Dashboard() {
               <h2>🤖 Importar Prova (PDF)</h2>
               <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 
-                {/* BOTÃO DE UPLOAD REFORMULADO E BONITO */}
-                <div style={{ border: '2px dashed #818cf8', backgroundColor: '#f5f7ff', padding: '20px 15px', borderRadius: '8px', textAlign: 'center', transition: 'all 0.2s' }}>
+                <div style={{ border: '2px dashed #818cf8', backgroundColor: '#f5f7ff', padding: '20px 15px', borderRadius: '8px', textAlign: 'center' }}>
                   <input 
                     type="file" 
                     id="upload-pdf-input"
@@ -366,7 +426,6 @@ function Dashboard() {
               
               <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
                 
-                {/* SELETOR DE TIPO (OBJETIVA / SUBJETIVA) */}
                 <div style={{ display: 'flex', gap: '15px', alignItems: 'center', backgroundColor: '#fff', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
                   <strong style={{ fontSize: '13px', color: '#475569' }}>Tipo de Questão:</strong>
                   <label style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', color: '#1e293b' }}>

@@ -5,17 +5,31 @@ import BancoQuestoes from './pages/BancoQuestoes';
 import Prova from './pages/Prova';
 import ResultadosProfessor from './pages/ResultadosProfessor';
 import Turmas from './pages/Turmas';
+import GerenciarAcessos from './pages/GerenciarAcessos';
+import RotaProtegida from './components/RotaProtegida';
 
 function App() {
   return (
     <Router>
       <Routes>
+        {/* ROTA PÚBLICA: Login dos Professores */}
         <Route path="/" element={<Login />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/banco" element={<BancoQuestoes />} />
+
+        {/* ROTA PÚBLICA: Alunos realizando a prova */}
         <Route path="/prova/:id" element={<Prova />} />
-        <Route path="/resultados/:id" element={<ResultadosProfessor />} />
-        <Route path="/turmas" element={<Turmas />} />
+
+        {/* ROTAS PROTEGIDAS: Apenas contas cadastradas na coleção 'professores' */}
+        <Route element={<RotaProtegida />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/banco" element={<BancoQuestoes />} />
+          <Route path="/resultados/:id" element={<ResultadosProfessor />} />
+          <Route path="/turmas" element={<Turmas />} />
+        </Route>
+
+        {/* ROTA PROTEGIDA EXCLUSIVA: Apenas Administradores (role === 'admin') */}
+        <Route element={<RotaProtegida apenasAdmin={true} />}>
+          <Route path="/gerenciar-acessos" element={<GerenciarAcessos />} />
+        </Route>
       </Routes>
     </Router>
   );

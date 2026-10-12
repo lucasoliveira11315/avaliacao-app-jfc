@@ -21,8 +21,11 @@ function ResultadosProfessor() {
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
-      if (!user) navigate('/');
-      else carregarDados();
+      if (!user) {
+        navigate('/');
+      } else {
+        carregarDados();
+      }
     });
     return () => cancelar();
   }, [id, navigate]);
@@ -31,18 +34,21 @@ function ResultadosProfessor() {
     try {
       setCarregando(true);
 
+      // 1. Busca a Avaliação
       const docRef = doc(db, "avaliacoes", id);
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
         setAvaliacao({ id: docSnap.id, ...docSnap.data() });
       }
 
+      // 2. Busca as Questões da Avaliação
       const qQuestoes = query(collection(db, "questoes"), where("avaliacaoId", "==", id));
       const snapQuestoes = await getDocs(qQuestoes);
       const listaQuestoes = [];
       snapQuestoes.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
       setQuestoes(listaQuestoes);
 
+      // 3. Busca as Submissões dos Alunos
       const qSubmissoes = query(collection(db, "submissoes"), where("avaliacaoId", "==", id));
       const snapSubmissoes = await getDocs(qSubmissoes);
       const listaSubmissoes = [];
@@ -71,7 +77,7 @@ function ResultadosProfessor() {
     }
   };
 
-  // EXPORTAÇÃO CSV DA TURMA/GERAL (APENAS RESULTADO ACERTOU/ERROU POR QUESTÃO)
+  // EXPORTAÇÃO CSV DA TURMA/GERAL
   const exportarCSVTurma = () => {
     if (submissoesFiltradas.length === 0) {
       alert("Nenhuma submissão disponível para exportar.");
@@ -164,7 +170,7 @@ function ResultadosProfessor() {
     document.body.removeChild(link);
   };
 
-  // EXPORTAÇÃO CSV INDIVIDUAL SIMPLIFICADA (SEM ENUNCIADO E SEM ALTERNATIVAS)
+  // EXPORTAÇÃO CSV INDIVIDUAL SIMPLIFICADA
   const exportarCSVIndividual = (submissao) => {
     if (!submissao) return;
 
@@ -186,7 +192,6 @@ function ResultadosProfessor() {
 
     const linhas = [];
 
-    // Dados gerais do Aluno
     linhas.push("--- DADOS DO ALUNO E AVALIAÇÃO ---");
     linhas.push(`Avaliação;"${(avaliacao?.nome || '').replace(/"/g, '""')}"`);
     linhas.push(`Aluno;"${(submissao.alunoNome || '').replace(/"/g, '""')}"`);
@@ -200,7 +205,6 @@ function ResultadosProfessor() {
     linhas.push(`Alertas Anti-Cola;${infracoes}`);
     linhas.push("");
 
-    // Tabela simplificada de Questões
     linhas.push("--- RESUMO DAS QUESTÕES ---");
     linhas.push("Número;Tipo;Resposta do Aluno;Gabarito / Espelho;Resultado / Avaliação");
 
@@ -520,7 +524,7 @@ function ResultadosProfessor() {
                 </div>
               </div>
 
-              {/* METRICAS COMPLETAS (NOTA, CERTA/ERRADAS, RENDIMENTO, ALERTAS) */}
+              {/* METRICAS COMPLETAS */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px', marginBottom: '25px' }}>
                 <div style={{ backgroundColor: '#f0fdf4', padding: '12px', borderRadius: '8px', border: '1px solid #bbf7d0', textAlign: 'center' }}>
                   <span style={{ fontSize: '12px', color: '#166534', fontWeight: 'bold' }}>Nota Final</span>
