@@ -71,23 +71,32 @@ function ResultadosProfessor() {
     }
   };
 
-  const exportarParaExcel = () => {
+  // EXPORTAÇÃO CSV DA TURMA/GERAL (APENAS RESULTADO ACERTOU/ERROU POR QUESTÃO)
+  const exportarCSVTurma = () => {
     if (submissoesFiltradas.length === 0) {
-      alert("Nenhuma submissão para exportar.");
+      alert("Nenhuma submissão disponível para exportar.");
       return;
     }
 
-    const cabecalhos = [
+    const cabecalhosFixos = [
       "Aluno",
       "Turma",
       "Data de Envio",
-      "Status de Correcao",
+      "Status de Correção",
       "Nota",
       "Acertos",
-      "Total de Questoes",
+      "Total de Questões",
       "Rendimento (%)",
       "Alertas Anti-Cola"
     ];
+
+    const cabecalhosQuestoes = [];
+    questoes.forEach((q, idx) => {
+      const tipoRotulo = q.tipo === 'discursiva' ? 'Subjetiva' : 'Objetiva';
+      cabecalhosQuestoes.push(`Q${idx + 1} (${tipoRotulo})`);
+    });
+
+    const cabecalhoCompleto = [...cabecalhosFixos, ...cabecalhosQuestoes].join(';');
 
     const linhas = submissoesFiltradas.map((s) => {
       const total = questoes.length;
@@ -109,8 +118,8 @@ function ResultadosProfessor() {
       const infracoes = s.relatorioAntiCola?.totalInfracoes || 0;
       const acertosFinais = s.acertos !== undefined ? s.acertos : acertosCalculados;
 
-      return [
-        `"${(s.alunoNome || 'Nao identificado').replace(/"/g, '""')}"`,
+      const dadosFixos = [
+        `"${(s.alunoNome || 'Não identificado').replace(/"/g, '""')}"`,
         `"${(s.turmaNome || 'Geral').replace(/"/g, '""')}"`,
         `"${s.dataEnvioFormatada}"`,
         `"${statusText}"`,
@@ -119,17 +128,119 @@ function ResultadosProfessor() {
         total,
         `"${rendimento}"`,
         infracoes
-      ].join(';');
+      ];
+
+      const dadosQuestoes = [];
+      questoes.forEach((q) => {
+        const resp = s.respostas?.[q.id];
+        if (q.tipo === 'discursiva') {
+          const notaDisc = s.notasDiscursivas?.[q.id];
+          let resText = 'Pendente';
+          if (notaDisc !== undefined) {
+            resText = `${notaDisc * 100}% da Nota`;
+          }
+          dadosQuestoes.push(`"${resText}"`);
+        } else {
+          const acertou = resp === q.respostaCorreta;
+          const resText = acertou ? 'Acertou' : (resp ? 'Errou' : 'Em branco');
+          dadosQuestoes.push(`"${resText}"`);
+        }
+      });
+
+      return [...dadosFixos, ...dadosQuestoes].join(';');
     });
 
-    const conteudoCSV = "\uFEFF" + [cabecalhos.join(';'), ...linhas].join('\n');
+    const conteudoCSV = "\uFEFF" + [cabecalhoCompleto, ...linhas].join('\n');
     const blob = new Blob([conteudoCSV], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     
     const link = document.createElement('a');
     link.href = url;
     const nomeLimpo = (avaliacao?.nome || 'Avaliacao').replace(/[^a-zA-Z0-9_]/g, '_');
-    link.setAttribute('download', `Resultados_${nomeLimpo}_${filtroTurma}.csv`);
+    const turmaRotulo = filtroTurma === 'todas' ? 'Todas_Turmas' : `Turma_${filtroTurma.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+    link.setAttribute('download', `Resultados_${nomeLimpo}_${turmaRotulo}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // EXPORTAÇÃO CSV INDIVIDUAL SIMPLIFICADA (SEM ENUNCIADO E SEM ALTERNATIVAS)
+  const exportarCSVIndividual = (submissao) => {
+    if (!submissao) return;
+
+    const total = questoes.length;
+    let acertosCalculados = 0;
+    questoes.forEach((q) => {
+      const resp = submissao.respostas?.[q.id];
+      if (q.tipo === 'discursiva') {
+        const notaDisc = notasDiscursivas[q.id] !== undefined ? notasDiscursivas[q.id] : submissao.notasDiscursivas?.[q.id];
+        if (notaDisc === 1) acertosCalculados++;
+      } else if (resp === q.respostaCorreta) {
+        acertosCalculados++;
+      }
+    });
+
+    const notaFormatted = Number(submissao.nota || 0).toFixed(1).replace('.', ',');
+    const rendimento = total > 0 ? `${Math.round((Number(submissao.nota || 0) / 10) * 100)}%` : '0%';
+    const infracoes = submissao.relatorioAntiCola?.totalInfracoes || 0;
+
+    const linhas = [];
+
+    // Dados gerais do Aluno
+    linhas.push("--- DADOS DO ALUNO E AVALIAÇÃO ---");
+    linhas.push(`Avaliação;"${(avaliacao?.nome || '').replace(/"/g, '""')}"`);
+    linhas.push(`Aluno;"${(submissao.alunoNome || '').replace(/"/g, '""')}"`);
+    linhas.push(`Turma;"${(submissao.turmaNome || 'Geral').replace(/"/g, '""')}"`);
+    linhas.push(`Data de Envio;"${submissao.dataEnvioFormatada}"`);
+    linhas.push(`Status;"${submissao.statusCorrecao === 'pendente' ? 'Pendente (Discursiva)' : 'Corrigido'}"`);
+    linhas.push(`Nota Final;"${notaFormatted}"`);
+    linhas.push(`Acertos;${acertosCalculados}`);
+    linhas.push(`Total de Questões;${total}`);
+    linhas.push(`Rendimento;"${rendimento}"`);
+    linhas.push(`Alertas Anti-Cola;${infracoes}`);
+    linhas.push("");
+
+    // Tabela simplificada de Questões
+    linhas.push("--- RESUMO DAS QUESTÕES ---");
+    linhas.push("Número;Tipo;Resposta do Aluno;Gabarito / Espelho;Resultado / Avaliação");
+
+    questoes.forEach((q, idx) => {
+      const resp = submissao.respostas?.[q.id] || 'Sem resposta';
+      const isDiscursiva = q.tipo === 'discursiva';
+
+      let gabaritoOuEspelho = isDiscursiva ? (q.espelhoResposta || 'Correção manual') : q.respostaCorreta;
+      let resultadoText = '';
+
+      if (isDiscursiva) {
+        const notaDisc = notasDiscursivas[q.id] !== undefined ? notasDiscursivas[q.id] : submissao.notasDiscursivas?.[q.id];
+        if (notaDisc === undefined) {
+          resultadoText = 'Pendente';
+        } else {
+          resultadoText = `${notaDisc * 100}% dos pontos`;
+        }
+      } else {
+        const acertou = resp === q.respostaCorreta;
+        resultadoText = acertou ? 'Acertou' : (resp !== 'Sem resposta' ? 'Errou' : 'Em branco');
+      }
+
+      linhas.push([
+        `Questão ${idx + 1}`,
+        `"${isDiscursiva ? 'Subjetiva' : 'Objetiva'}"`,
+        `"${resp.replace(/"/g, '""')}"`,
+        `"${gabaritoOuEspelho.replace(/"/g, '""')}"`,
+        `"${resultadoText}"`
+      ].join(';'));
+    });
+
+    const conteudoCSV = "\uFEFF" + linhas.join('\n');
+    const blob = new Blob([conteudoCSV], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    const nomeAlunoLimpo = (submissao.alunoNome || 'Aluno').replace(/[^a-zA-Z0-9_]/g, '_');
+    const nomeProvaLimpo = (avaliacao?.nome || 'Prova').replace(/[^a-zA-Z0-9_]/g, '_');
+    link.setAttribute('download', `Relatorio_Individual_${nomeAlunoLimpo}_${nomeProvaLimpo}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -239,7 +350,7 @@ function ResultadosProfessor() {
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <button onClick={() => navigate('/banco')} style={{ padding: '10px 18px', backgroundColor: '#e2e8f0', color: '#334155', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>⬅ Banco de Questões</button>
-            <button onClick={exportarParaExcel} style={{ padding: '10px 18px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>📊 Exportar Excel (CSV)</button>
+            <button onClick={exportarCSVTurma} style={{ padding: '10px 18px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>📊 Exportar CSV ({filtroTurma === 'todas' ? 'Geral' : 'Turma'})</button>
             <button onClick={() => window.print()} style={{ padding: '10px 18px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>🖨️ Imprimir Resumo</button>
           </div>
         </div>
@@ -337,11 +448,14 @@ function ResultadosProfessor() {
                             )}
                           </td>
                           <td style={{ padding: '12px', textAlign: 'right' }}>
-                            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                               <button onClick={() => abrirModalAuditoria(s)} style={{ padding: '6px 12px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
-                                🔍 Correção / Detalhes
+                                🔍 Detalhes
                               </button>
-                              <button onClick={() => excluirSubmissao(s.id, s.alunoNome)} style={{ padding: '6px 12px', backgroundColor: '#fef2f2', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
+                              <button onClick={() => exportarCSVIndividual(s)} style={{ padding: '6px 10px', backgroundColor: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
+                                📥 CSV
+                              </button>
+                              <button onClick={() => excluirSubmissao(s.id, s.alunoNome)} style={{ padding: '6px 10px', backgroundColor: '#fef2f2', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
                                 🗑️
                               </button>
                             </div>
@@ -390,8 +504,11 @@ function ResultadosProfessor() {
                   <h2 style={{ margin: '4px 0 0 0', color: '#1e293b' }}>{submissaoSelecionada.alunoNome}</h2>
                   <span style={{ fontSize: '13px', color: '#64748b' }}>Turma: {submissaoSelecionada.turmaNome || 'Geral'} • Enviado em: {submissaoSelecionada.dataEnvioFormatada}</span>
                 </div>
-                <div style={{ display: 'flex', gap: '10px' }} className="no-print">
-                  <button onClick={salvarCorrecaoManual} style={{ padding: '8px 16px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
+                <div style={{ display: 'flex', gap: '8px' }} className="no-print">
+                  <button onClick={() => exportarCSVIndividual(submissaoSelecionada)} style={{ padding: '8px 14px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
+                    📥 CSV Aluno
+                  </button>
+                  <button onClick={salvarCorrecaoManual} style={{ padding: '8px 16px', backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
                     💾 Salvar Correção
                   </button>
                   <button onClick={() => window.print()} style={{ padding: '8px 14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}>
