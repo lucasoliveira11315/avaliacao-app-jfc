@@ -22,8 +22,8 @@ function Prova() {
 
   const [respostasAluno, setRespostasAluno] = useState({});
   const [questaoAtual, setQuestaoAtual] = useState(0); 
-
   const [tempoRestante, setTempoRestante] = useState(null);
+  const [statusRascunho, setStatusRascunho] = useState('');
 
   // ESTADOS ANTI-COLA
   const [eventosAntiCola, setEventosAntiCola] = useState([]);
@@ -134,6 +134,44 @@ function Prova() {
     return { ...q, opcoes: novasOpcoes, respostaCorreta: novaRespostaCorreta };
   };
 
+  // --- LÓGICA DE RASCUNHO (LOCALSTORAGE) ---
+  const obterChaveRascunho = () => {
+    const idAluno = usuarioLogado?.uid || alunoNome.trim().toLowerCase().replace(/\s+/g, '_') || 'anonimo';
+    return `rascunho_prova_${id}_${idAluno}`;
+  };
+
+  // Recupera Rascunho ao Iniciar a Prova
+  useEffect(() => {
+    if (etapa === 'prova') {
+      const chave = obterChaveRascunho();
+      const rascunhoSalvo = localStorage.getItem(chave);
+      if (rascunhoSalvo) {
+        try {
+          const respostas = JSON.parse(rascunhoSalvo);
+          if (respostas && typeof respostas === 'object' && Object.keys(respostas).length > 0) {
+            setRespostasAluno(respostas);
+            mostrarToast("💾 Rascunho anterior recuperado automaticamente!");
+            setStatusRascunho('Rascunho recuperado');
+          }
+        } catch (e) {
+          console.error("Erro ao carregar rascunho:", e);
+        }
+      }
+    }
+  }, [etapa]);
+
+  // Salva Rascunho Sempre que uma Resposta for Modificada
+  useEffect(() => {
+    if (etapa === 'prova' && Object.keys(respostasAluno).length > 0) {
+      const chave = obterChaveRascunho();
+      localStorage.setItem(chave, JSON.stringify(respostasAluno));
+      setStatusRascunho('Salvo em rascunho');
+      const timer = setTimeout(() => setStatusRascunho(''), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [respostasAluno, etapa]);
+
+  // --- TEMPORIZADOR ---
   useEffect(() => {
     if (etapa !== 'prova' || !avaliacao?.tempoLimite || avaliacao.tempoLimite <= 0) return;
 
@@ -164,6 +202,7 @@ function Prova() {
     setTimeout(() => setToast(null), 4000);
   };
 
+  // --- ANTI-COLA ---
   useEffect(() => {
     if (etapa !== 'prova') return;
 
@@ -256,7 +295,7 @@ function Prova() {
   };
 
   const marcarResposta = (questaoId, valor) => {
-    setRespostasAluno({ ...respostasAluno, [questaoId]: valor });
+    setRespostasAluno(prev => ({ ...prev, [questaoId]: valor }));
   };
 
   const irParaAnterior = () => { if (questaoAtual > 0) setQuestaoAtual(questaoAtual - 1); };
@@ -313,6 +352,10 @@ function Prova() {
         },
         dataEnvio: new Date()
       });
+
+      // REMOVE O RASCUNHO DO NAVEGADOR APÓS O ENVO COM SUCESSO
+      const chave = obterChaveRascunho();
+      localStorage.removeItem(chave);
 
       setEtapa('finalizada');
     } catch (err) {
@@ -384,9 +427,16 @@ function Prova() {
         <div>
           <h1 style={{ margin: '0 0 5px 0', color: '#1f2937', fontSize: '20px' }}>{avaliacao.nome}</h1>
           {(etapa === 'prova' || etapa === 'finalizada') && (
-            <span style={{ backgroundColor: '#eff6ff', color: '#1e40af', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>
-              👤 Aluno(a): {avaliacao.modoAcesso === 'restrito' ? (usuarioLogado?.displayName || usuarioLogado?.email) : alunoNome} {turmaSelecionada && `• Turma: ${turmaSelecionada}`}
-            </span>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ backgroundColor: '#eff6ff', color: '#1e40af', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>
+                👤 Aluno(a): {avaliacao.modoAcesso === 'restrito' ? (usuarioLogado?.displayName || usuarioLogado?.email) : alunoNome} {turmaSelecionada && `• Turma: ${turmaSelecionada}`}
+              </span>
+              {statusRascunho && (
+                <span style={{ backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', padding: '3px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold' }}>
+                  💾 {statusRascunho}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -514,7 +564,7 @@ function Prova() {
                     </button>
                   </div>
 
-                  {/* CARDS DE RESUMO (NOTA, CERTA/ERRADAS, RENDIMENTO) */}
+                  {/* CARDS DE RESUMO */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px', marginBottom: '30px' }}>
                     <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '18px', borderRadius: '10px', textAlign: 'center' }}>
                       <span style={{ fontSize: '13px', color: '#166534', fontWeight: 'bold' }}>Sua Nota {discursivasCount > 0 && '(Parcial)'}</span>
