@@ -3,6 +3,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import BancoQuestoes from './pages/BancoQuestoes';
 import Prova from './pages/Prova';
+import ResultadosProfessor from './pages/ResultadosProfessor';
 
 function App() {
   return (
@@ -12,6 +13,7 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/banco" element={<BancoQuestoes />} />
         <Route path="/prova/:id" element={<Prova />} />
+        <Route path="/resultados/:id" element={<ResultadosProfessor />} />
       </Routes>
     </Router>
   );

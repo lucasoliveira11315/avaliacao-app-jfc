@@ -326,23 +326,42 @@ function BancoQuestoes() {
     {filtroAtual.nome}
   </h2>
   
-  {/* Grupo de Botões na linha de baixo */}
-  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-    {filtroAtual.tipo === 'avaliacao' && (
-      <>
-        <button onClick={abrirModalCompartilhar} style={{ whiteSpace: 'nowrap', padding: '8px 16px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
-          🔗 Compartilhar / Acesso
-        </button>
-        <button onClick={excluirAvaliacaoAtual} style={{ whiteSpace: 'nowrap', padding: '8px 16px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
-          🗑️ Excluir Avaliação
-        </button>
-      </>
-    )}
-    
-    <button onClick={() => setExibindoFormNova(!exibindoFormNova)} style={{ whiteSpace: 'nowrap', padding: '8px 16px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}>
-      {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
+{/* Grupo de Botões forçados a ficar na mesma linha sem quebra */}
+<div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', width: '100%' }}>
+  {filtroAtual.tipo === 'avaliacao' && (
+    <>
+      <button 
+        onClick={abrirModalCompartilhar} 
+        style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
+      >
+        🔗 Compartilhar / Acesso
+      </button>
+
+      <button 
+        onClick={() => navigate(`/resultados/${filtroAtual.id}`)} 
+        style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
+      >
+        📊 Ver Resultados / Provas
+      </button>
+    </>
+  )}
+
+  <button 
+    onClick={() => setExibindoFormNova(!exibindoFormNova)} 
+    style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}
+  >
+    {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
+  </button>
+
+  {filtroAtual.tipo === 'avaliacao' && (
+    <button 
+      onClick={excluirAvaliacaoAtual} 
+      style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}
+    >
+      🗑️ Excluir Avaliação
     </button>
-  </div>
+  )}
+</div>
 
 </div>
 
