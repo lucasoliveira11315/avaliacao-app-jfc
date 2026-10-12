@@ -132,18 +132,27 @@ function Prova() {
         .coluna-questao { flex: 1; min-width: 0; background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
         .grid-mapa { display: grid; grid-template-columns: repeat(auto-fill, minmax(45px, 1fr)); gap: 10px; }
         
+        /* Estilos base dos Botões de Navegação (Computador) */
+        .botoes-navegacao {
+          display: flex; justify-content: space-between; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;
+        }
+        .botao-nav {
+          padding: 12px 24px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px; min-width: 120px;
+        }
+        .botao-anterior { background-color: #e5e7eb; color: #374151; }
+        .botao-anterior:disabled { background-color: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
+        .botao-avancar { background-color: #4f46e5; color: white; }
+        .botao-finalizar { background-color: #10b981; color: white; }
+        
         /* Layout Celular (Telas menores que 768px) */
         @media (max-width: 768px) {
-          body { margin: 0; padding-bottom: 80px; /* Dá espaço para não esconder conteúdo atrás dos botões fixos */ }
+          body { margin: 0; padding-bottom: 80px; }
           .layout-prova { flex-direction: column; gap: 0; }
           
           /* Mapa Fixo no Topo */
           .coluna-mapa { 
-            flex: none; width: 100%; 
-            position: sticky; top: 0; z-index: 100; 
-            padding: 10px 15px; 
-            border-radius: 0; 
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
+            flex: none; width: 100%; position: sticky; top: 0; z-index: 100; 
+            padding: 10px 15px; border-radius: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
           }
           .grid-mapa { display: flex; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
           .grid-mapa::-webkit-scrollbar { display: none; }
@@ -151,22 +160,17 @@ function Prova() {
           
           .legenda-mapa { display: none; }
           .titulo-mapa { font-size: 14px; margin-bottom: 8px !important; }
-          .botao-enviar-mapa { display: none; /* Escondemos no topo pois já terá o botão na barra inferior */ }
+          .botao-enviar-mapa { display: none; }
           
           .coluna-questao { width: 100%; padding: 20px 15px; border-radius: 0; box-shadow: none; }
           
           /* Botões de Navegação Fixos no Rodapé */
           .botoes-navegacao { 
-            position: fixed; 
-            bottom: 0; left: 0; width: 100%; 
-            background: white; 
-            padding: 15px; 
-            box-shadow: 0 -4px 10px rgba(0,0,0,0.1); 
-            z-index: 100; 
-            margin-top: 0 !important; 
-            border-top: none !important;
+            position: fixed; bottom: 0; left: 0; width: 100%; 
+            background: white; padding: 15px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); 
+            z-index: 100; margin-top: 0 !important; border-top: none !important;
           }
-          .botoes-navegacao button { padding: 12px; font-size: 15px; flex: 1; margin: 0 5px; }
+          .botao-nav { padding: 14px; font-size: 16px; flex: 1; margin: 0 5px; min-width: auto; }
         }
       `}</style>
 
@@ -228,7 +232,7 @@ function Prova() {
           </div>
         )}
 
-        {/* --- ETAPA DA PROVA (Com as novas classes responsivas) --- */}
+        {/* --- ETAPA DA PROVA --- */}
         {etapa === 'prova' && questaoAtiva && (
           <div className="layout-prova">
             
@@ -266,7 +270,6 @@ function Prova() {
                 })}
               </div>
 
-              {/* Legenda escondida no celular para economizar espaço */}
               <div className="legenda-mapa" style={{ marginTop: '20px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#666', marginBottom: '5px' }}>
                   <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#10b981' }}></div> Respondida
@@ -283,6 +286,7 @@ function Prova() {
               
               <button 
                 onClick={finalizarProva} 
+                className="botao-enviar-mapa"
                 style={{ width: '100%', padding: '12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '15px', boxShadow: '0 4px 6px rgba(16, 185, 129, 0.2)', marginTop: '10px' }}
               >
                 ✅ Enviar Prova
@@ -320,7 +324,6 @@ function Prova() {
                         onChange={() => marcarResposta(questaoAtiva.id, letra)} 
                         style={{ transform: 'scale(1.4)', cursor: 'pointer', margin: 0, flexShrink: 0 }}
                       />
-                      {/* Adicionado whiteSpace: nowrap e flexShrink: 0 para corrigir a quebra do parêntese */}
                       <strong style={{ color: isSelecionada ? '#4f46e5' : '#4b5563', fontSize: '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>
                         {letra})
                       </strong>
@@ -330,43 +333,22 @@ function Prova() {
                 })}
               </div>
 
-              {/* BOTÕES NAVEGAÇÃO INFERIOR */}
-              <div className="botoes-navegacao" style={{ display: 'flex', justifyContent: 'space-between', marginTop: '30px', paddingTop: '20px', borderTop: '1px solid #e5e7eb' }}>
+              {/* ÚNICO BLOCO DE BOTÕES DE NAVEGAÇÃO */}
+              <div className="botoes-navegacao">
                 <button 
                   onClick={irParaAnterior} 
                   disabled={questaoAtual === 0}
-                  style={{ backgroundColor: questaoAtual === 0 ? '#f3f4f6' : '#e5e7eb', color: questaoAtual === 0 ? '#9ca3af' : '#374151', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: questaoAtual === 0 ? 'not-allowed' : 'pointer', minWidth: '110px' }}
+                  className="botao-nav botao-anterior"
                 >
                   ⬅ Anterior
                 </button>
                 
                 {questaoAtual < questoes.length - 1 ? (
-                  <button onClick={irParaProxima} style={{ backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', minWidth: '110px' }}>
+                  <button onClick={irParaProxima} className="botao-nav botao-avancar">
                     Avançar ➡
                   </button>
                 ) : (
-                  <button onClick={finalizarProva} style={{ backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', minWidth: '110px' }}>
-                    ✅ Finalizar
-                  </button>
-                )}
-              </div>
-
-              {/* BOTÕES NAVEGAÇÃO INFERIOR */}
-              <div className="botoes-navegacao" style={{ display: 'flex', justifyContent: 'space-between', marginTop: '30px', paddingTop: '20px', borderTop: '1px solid #e5e7eb' }}>
-                <button 
-                  onClick={irParaAnterior} 
-                  disabled={questaoAtual === 0}
-                  style={{ backgroundColor: questaoAtual === 0 ? '#f3f4f6' : '#e5e7eb', color: questaoAtual === 0 ? '#9ca3af' : '#374151', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: questaoAtual === 0 ? 'not-allowed' : 'pointer' }}
-                >
-                  ⬅ Anterior
-                </button>
-                
-                {questaoAtual < questoes.length - 1 ? (
-                  <button onClick={irParaProxima} style={{ backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
-                    Avançar ➡
-                  </button>
-                ) : (
-                  <button onClick={finalizarProva} style={{ backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
+                  <button onClick={finalizarProva} className="botao-nav botao-finalizar">
                     ✅ Finalizar
                   </button>
                 )}
