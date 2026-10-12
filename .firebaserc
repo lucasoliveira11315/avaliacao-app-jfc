@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "avaliacao-app-60b81"
+  },
+  "targets": {
+    "avaliacao-app-60b81": {
+      "hosting": {
+        "site-jader": [
+          "avaliacao-online-jader"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}
