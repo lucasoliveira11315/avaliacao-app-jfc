@@ -539,7 +539,7 @@ function Dashboard() {
                     <strong>Questão {indexQuestao + 1}</strong>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <button onClick={() => adicionarQuestaoEmBranco(indexQuestao)} style={{ padding: '4px 10px', backgroundColor: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
-                        + Linha em branco
+                        + Questão em branco
                       </button>
                       <button onClick={() => removerQuestaoExtraida(indexQuestao)} style={{ padding: '4px 10px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
                         Excluir
