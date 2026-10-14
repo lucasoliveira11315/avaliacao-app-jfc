@@ -171,7 +171,7 @@ export default function GerenciarAcessos() {
 
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={() => alternarNivel(p.email, p.role)} style={{ padding: '6px 12px', backgroundColor: '#fff', border: '1px solid #ccc', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>
-                  {eAdmin ? 'Rebaixar p/ Professor' : 'Promover a Admin'}
+                  {eAdmin ? 'Tornar professor' : 'Promover a admin'}
                 </button>
                 <button onClick={() => removerProfessor(p.email)} style={{ padding: '6px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>
                   🗑️ Revogar
