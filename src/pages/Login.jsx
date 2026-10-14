@@ -3,7 +3,7 @@ import { auth } from '../firebase';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { useNavigate } from 'react-router-dom';
 
-// Importação da logo da escola (certifique-se de ter salvo o arquivo em src/assets/logo-jfc.jpg)
+// Importação do logo da escola
 import logoJfc from '../assets/logo-jfc.jpg';
 
 function Login() {
@@ -29,6 +29,19 @@ function Login() {
   return (
     <div className="login-container">
       <style>{`
+        /* Reset de margens e preenchimentos do navegador para tela cheia */
+        html, body, #root {
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100%;
+          min-height: 100vh;
+          overflow-x: hidden;
+        }
+
+        *, *::before, *::after {
+          box-sizing: border-box;
+        }
+
         .login-container {
           min-height: 100vh;
           width: 100%;
@@ -38,7 +51,6 @@ function Login() {
           background: linear-gradient(135deg, #0a192f 0%, #0d2366 50%, #00127d 100%);
           font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
           padding: 20px;
-          box-sizing: border-box;
           position: relative;
           overflow: hidden;
         }
@@ -62,7 +74,6 @@ function Login() {
           width: 100%;
           max-width: 420px;
           padding: 40px 32px;
-          box-sizing: border-box;
           text-align: center;
           position: relative;
           z-index: 10;
