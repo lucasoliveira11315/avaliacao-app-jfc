@@ -4,7 +4,22 @@ import { signOut, onAuthStateChanged } from 'firebase/auth';
 import { collection, addDoc, doc, getDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { GoogleGenAI } from '@google/genai';
-import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileInput, Radio, TextInput, Textarea, Badge, Alert, Loader, Stack, ActionIcon } from '@mantine/core';
+import { 
+  Container, 
+  Title, 
+  Text, 
+  Button, 
+  Group, 
+  Paper, 
+  SimpleGrid, 
+  Select, 
+  FileInput, 
+  TextInput, 
+  Badge, 
+  Alert, 
+  Loader, 
+  Stack 
+} from '@mantine/core';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import FormularioQuestaoManual from '../components/FormularioQuestaoManual';
@@ -38,7 +53,6 @@ function Dashboard() {
         const emailUser = user.email ? user.email.toLowerCase() : '';
 
         try {
-          // Consulta o cadastro na coleção 'professores' pelo e-mail
           const docRef = doc(db, 'professores', emailUser);
           const docSnap = await getDoc(docRef);
 
@@ -90,17 +104,6 @@ function Dashboard() {
   };
 
   // --- FUNÇÕES DA IA E PDF ---
-  const lidarComUploadPdf = (e) => {
-    const arquivo = e.target.files[0];
-    if (arquivo) {
-      setArquivoPdf(arquivo);
-      const nomeSemExtensao = arquivo.name.replace(/\.[^/.]+$/, "");
-      setNomeAvaliacao(nomeSemExtensao);
-      setAvaliacaoIdAtual(null);
-      setStatusIA(`Arquivo "${arquivo.name}" carregado e pronto.`);
-    }
-  };
-
   const converterParaBase64 = (arquivo) => {
     return new Promise((resolve, reject) => {
       const leitor = new FileReader();
@@ -187,11 +190,8 @@ function Dashboard() {
   const adicionarQuestaoEmBranco = (indexAtual) => {
     const novasQuestoes = [...questoesExtraidas];
     novasQuestoes.splice(indexAtual + 1, 0, {
-      id: crypto.randomUUID(), // ID único que impede o React de reaproveitar o estado
-      enunciado: '',
-      opcoes: { A: '', B: '', C: '', D: '' },
-      respostaCorreta: 'A',
-      temImagem: false
+      id: crypto.randomUUID(),
+      esFormularioManual: true
     });
     setQuestoesExtraidas(novasQuestoes);
   };
@@ -230,6 +230,8 @@ function Dashboard() {
     setStatusIA('Salvando as questões restantes...');
     try {
       for (const q of questoesExtraidas) {
+        if (q.esFormularioManual) continue; // Pula questões manuais não enviadas
+
         await addDoc(collection(db, "questoes"), {
           tipo: 'multipla',
           enunciado: q.enunciado,
@@ -300,7 +302,7 @@ function Dashboard() {
             <Button color="teal" onClick={() => navigate('/banco')}>
               📚 Ver Banco de Questões
             </Button>
-            <Button color="lime" onClick={() => navigate('/turmas')}>
+            <Button color="teal" onClick={() => navigate('/turmas')}>
               🏫 Gerenciar Turmas
             </Button>
             <Button color="red" variant="outline" onClick={lidarComLogout}>
@@ -315,8 +317,6 @@ function Dashboard() {
       </Text>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-
-        {/* IA */}
         {/* COLUNA 1: IMPORTAR PROVA (PDF) */}
         <Paper p="xl" radius="md" withBorder bg="indigo.0">
           <Title order={2} size="h4" mb="md" c="indigo.9">🤖 Importar Prova (PDF)</Title>
@@ -364,100 +364,160 @@ function Dashboard() {
         </Paper>
 
         {/* COLUNA 2: INSERÇÃO MANUAL */}
-        <FormularioQuestaoManual
-          professorId={usuario.uid}
-        />
+        <Paper p="xl" radius="md" withBorder bg="gray.0">
+          <FormularioQuestaoManual
+            professorId={usuario.uid}
+          />
+        </Paper>
       </SimpleGrid>
 
       {/* ÁREA DE REVISÃO EDITÁVEL */}
       {questoesExtraidas.length > 0 && (
-        <div style={{ marginTop: '30px', backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ccc' }}>
+        <Paper mt="xl" p="xl" radius="md" withBorder bg="white">
 
-          <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '15px', borderRadius: '8px', marginBottom: '20px' }}>
-            <h3 style={{ margin: '0 0 10px 0', color: '#166534' }}>📁 Vincular a uma Avaliação</h3>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <input
-                type="text"
+          {/* VINCULAR A UMA AVALIAÇÃO */}
+          <Alert color="green" variant="light" radius="md" title="📁 Vincular a uma Avaliação" mb="lg">
+            <Group gap="sm" mt="xs">
+              <TextInput
+                style={{ flex: 1 }}
                 value={nomeAvaliacao}
                 onChange={(e) => setNomeAvaliacao(e.target.value)}
                 placeholder="Ex: Avaliação de Funções - 1º Bimestre"
                 disabled={avaliacaoIdAtual !== null}
-                style={{ flex: 1, padding: '10px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '16px' }}
               />
               {avaliacaoIdAtual ? (
-                <button disabled style={{ padding: '10px 20px', backgroundColor: '#22c55e', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}>
+                <Button disabled color="green">
                   ✅ Vinculado
-                </button>
+                </Button>
               ) : (
-                <button onClick={criarAvaliacao} style={{ padding: '10px 20px', backgroundColor: '#16a34a', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                <Button onClick={criarAvaliacao} color="green">
                   💾 Salvar Nome
-                </button>
+                </Button>
               )}
-            </div>
-            {!avaliacaoIdAtual && <p style={{ margin: '5px 0 0 0', fontSize: '13px', color: '#d97706' }}>⚠️ Salve o nome da avaliação antes de começar a enviar as questões para o banco.</p>}
-          </div>
+            </Group>
+            {!avaliacaoIdAtual && (
+              <Text size="xs" c="orange.8" mt="xs">
+                ⚠️ Salve o nome da avaliação antes de começar a enviar as questões para o banco.
+              </Text>
+            )}
+          </Alert>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-            <h2 style={{ margin: 0 }}>📝 Revisão e Edição (Faltam: {questoesExtraidas.length})</h2>
-            <button onClick={limparTudo} style={{ padding: '8px 16px', backgroundColor: '#ff4d4d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar Tudo</button>
-          </div>
+          <Group justify="space-between" align="center" mb="lg">
+            <Title order={2} size="h3">
+              📝 Revisão e Edição (Faltam: {questoesExtraidas.length})
+            </Title>
+            <Button color="red" variant="outline" onClick={limparTudo}>
+              Cancelar Tudo
+            </Button>
+          </Group>
 
-          {questoesExtraidas.map((q, indexQuestao) => (
-            <div key={q.id || indexQuestao} style={{ border: '2px solid', borderColor: q.temImagem ? '#f59e0b' : '#eee', padding: '15px', marginBottom: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
+          {/* LISTA DE QUESTÕES EXTRAÍDAS E INSERÇÕES MANUAIS */}
+          <Stack gap="lg">
+            {questoesExtraidas.map((q, indexQuestao) => {
+              // CASO 1: SE FOR UMA QUESTÃO EM BRANCO MANUAL
+              if (q.esFormularioManual) {
+                return (
+                  <Paper key={q.id} p="md" radius="md" withBorder bg="gray.0">
+                    <Group justify="space-between" mb="xs">
+                      <Text fw={700} c="indigo">
+                        Questão {indexQuestao + 1} (Inserção Manual)
+                      </Text>
+                      <Group gap="xs">
+                      <Button size="xs" variant="default" onClick={() => adicionarQuestaoEmBranco(indexQuestao)}>
+                        + Questão em branco
+                      </Button>
+                      <Button size="xs" color="red" variant="subtle" onClick={() => removerQuestaoExtraida(indexQuestao)}>
+                        Excluir
+                      </Button>
+                    </Group>
+                    </Group>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-                <strong>Questão {indexQuestao + 1}</strong>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button onClick={() => adicionarQuestaoEmBranco(indexQuestao)} style={{ padding: '4px 10px', backgroundColor: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
-                    + Questão em branco
-                  </button>
-                  <button onClick={() => removerQuestaoExtraida(indexQuestao)} style={{ padding: '4px 10px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
-                    Excluir
-                  </button>
-                </div>
-              </div>
+                    <FormularioQuestaoManual
+                      professorId={usuario.uid}
+                      avaliacaoId={avaliacaoIdAtual}
+                      avaliacaoNome={nomeAvaliacao}
+                      titulo=""
+                      onSucesso={() => removerQuestaoExtraida(indexQuestao)}
+                    />
+                  </Paper>
+                );
+              }
 
-              {q.temImagem && (
-                <div style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '8px', borderRadius: '4px', marginBottom: '10px', fontSize: '14px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span>⚠️</span> A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" pela imagem (Ctrl+V) no quadro abaixo.
-                </div>
-              )}
-
-              <div style={{ backgroundColor: 'white', marginBottom: '15px' }}>
-                <ReactQuill theme="snow" value={q.enunciado} onChange={(conteudo) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', conteudo)} />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {Object.entries(q.opcoes).map(([letra, texto]) => (
-                  <div key={letra} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 'bold', width: '20px' }}>{letra})</span>
-                    <input type="text" value={texto} onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'opcoes', e.target.value, letra)} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
-                  </div>
-                ))}
-              </div>
-
-              <div style={{ marginTop: '15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <strong style={{ fontSize: '14px' }}>Resposta Correta:</strong>
-                  <select value={q.respostaCorreta} onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', e.target.value)} style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc' }}>
-                    {Object.keys(q.opcoes).map((letra) => <option key={letra} value={letra}>{letra}</option>)}
-                  </select>
-                </div>
-
-                <button
-                  onClick={() => salvarQuestaoIndividual(indexQuestao, q)}
-                  style={{ padding: '10px 20px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}
+              // CASO 2: QUESTÃO DA IA PARA REVISÃO
+              return (
+                <Paper
+                  key={q.id || indexQuestao}
+                  p="md"
+                  radius="md"
+                  withBorder
+                  bg="gray.0"
+                  style={{ borderColor: q.temImagem ? '#f59e0b' : undefined }}
                 >
-                  💾 Enviar ao Banco de Dados
-                </button>
-              </div>
-            </div>
-          ))}
+                  <Group justify="space-between" mb="sm">
+                    <Text fw={700}>Questão {indexQuestao + 1}</Text>
+                    <Group gap="xs">
+                      <Button size="xs" variant="default" onClick={() => adicionarQuestaoEmBranco(indexQuestao)}>
+                        + Questão em branco
+                      </Button>
+                      <Button size="xs" color="red" variant="subtle" onClick={() => removerQuestaoExtraida(indexQuestao)}>
+                        Excluir
+                      </Button>
+                    </Group>
+                  </Group>
 
-          <button onClick={salvarLoteNoBanco} style={{ padding: '15px', width: '100%', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', marginTop: '10px' }}>
+                  {q.temImagem && (
+                    <Alert color="amber" variant="filled" mb="sm">
+                      ⚠️ A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" pela imagem (Ctrl+V) no quadro abaixo.
+                    </Alert>
+                  )}
+
+                  <Paper withBorder p="xs" bg="white" mb="md" radius="sm">
+                    <ReactQuill
+                      theme="snow"
+                      value={q.enunciado}
+                      onChange={(conteudo) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', conteudo)}
+                    />
+                  </Paper>
+
+                  <Stack gap="xs" mb="md">
+                    {q.opcoes && Object.entries(q.opcoes).map(([letra, texto]) => (
+                      <Group key={letra} gap="xs">
+                        <Badge size="md" color="gray" variant="filled">{letra}</Badge>
+                        <TextInput
+                          style={{ flex: 1 }}
+                          value={texto}
+                          onChange={(e) => lidarComEdicaoQuestao(indexQuestao, 'opcoes', e.target.value, letra)}
+                        />
+                      </Group>
+                    ))}
+                  </Stack>
+
+                  <Group justify="space-between" align="center">
+                    <Group gap="xs">
+                      <Text size="sm" fw={700}>Resposta Correta:</Text>
+                      <Select
+                        size="xs"
+                        value={q.respostaCorreta}
+                        onChange={(val) => lidarComEdicaoQuestao(indexQuestao, 'respostaCorreta', val || 'A')}
+                        data={q.opcoes ? Object.keys(q.opcoes).map((letra) => ({ value: letra, label: letra })) : []}
+                        style={{ width: 80 }}
+                      />
+                    </Group>
+
+                    <Button color="teal" onClick={() => salvarQuestaoIndividual(indexQuestao, q)}>
+                      💾 Enviar ao Banco de Dados
+                    </Button>
+                  </Group>
+                </Paper>
+              );
+            })}
+          </Stack>
+
+          <Button color="indigo" fullWidth size="md" mt="xl" onClick={salvarLoteNoBanco}>
             💾 Salvar Todas as Restantes de Uma Vez
-          </button>
-        </div>
+          </Button>
+
+        </Paper>
       )}
     </Container>
   );
