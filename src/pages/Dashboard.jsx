@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileInput, Radio, TextInput, Textarea, Badge, Alert, Loader, Stack, ActionIcon } from '@mantine/core';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
+import FormularioQuestaoManual from '../components/FormularioQuestaoManual';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
@@ -16,14 +17,6 @@ function Dashboard() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [verificandoAcesso, setVerificandoAcesso] = useState(true);
   const navigate = useNavigate();
-
-  // Estados da Inserção Manual
-  const [tipoManual, setTipoManual] = useState('multipla');
-  const [enunciado, setEnunciado] = useState('');
-  const [opcoes, setOpcoes] = useState(['', '', '', '']);
-  const [indiceCorreta, setIndiceCorreta] = useState(0);
-  const [espelhoResposta, setEspelhoResposta] = useState('');
-  const [statusManual, setStatusManual] = useState('');
 
   // Estados da IA
   const [arquivoPdf, setArquivoPdf] = useState(null);
@@ -93,57 +86,6 @@ function Dashboard() {
       setStatusIA("Não foi possível carregar a lista de modelos.");
     } finally {
       setCarregandoModelos(false);
-    }
-  };
-
-  // --- FUNÇÕES DA INSERÇÃO MANUAL ---
-  const atualizarOpcao = (index, valor) => {
-    const novasOpcoes = [...opcoes];
-    novasOpcoes[index] = valor;
-    setOpcoes(novasOpcoes);
-  };
-  const adicionarOpcao = () => setOpcoes([...opcoes, '']);
-  const removerOpcao = (index) => {
-    if (opcoes.length <= 2) { alert("Mínimo de 2 opções."); return; }
-    setOpcoes(opcoes.filter((_, i) => i !== index));
-    if (indiceCorreta === index) setIndiceCorreta(0);
-    else if (indiceCorreta > index) setIndiceCorreta(indiceCorreta - 1);
-  };
-
-  const salvarQuestaoManual = async (e) => {
-    e.preventDefault();
-    if (!enunciado.trim()) return alert("Digite o enunciado da questão.");
-
-    setStatusManual('Salvando...');
-
-    const isDiscursiva = tipoManual === 'discursiva';
-    const opcoesObjeto = isDiscursiva
-      ? null
-      : opcoes.reduce((acc, texto, index) => {
-        acc[String.fromCharCode(65 + index)] = texto;
-        return acc;
-      }, {});
-
-    try {
-      await addDoc(collection(db, "questoes"), {
-        tipo: tipoManual,
-        enunciado,
-        opcoes: opcoesObjeto,
-        respostaCorreta: isDiscursiva ? null : String.fromCharCode(65 + Number(indiceCorreta)),
-        espelhoResposta: isDiscursiva ? espelhoResposta : '',
-        professorId: usuario.uid,
-        dataCriacao: new Date(),
-        origem: 'manual'
-      });
-
-      setStatusManual('Questão salva com sucesso!');
-      setEnunciado('');
-      setOpcoes(['', '', '', '']);
-      setIndiceCorreta(0);
-      setEspelhoResposta('');
-    } catch (erro) {
-      console.error(erro);
-      setStatusManual('Erro ao salvar.');
     }
   };
 
@@ -243,16 +185,16 @@ function Dashboard() {
   };
 
   const adicionarQuestaoEmBranco = (indexAtual) => {
-  const novasQuestoes = [...questoesExtraidas];
-  novasQuestoes.splice(indexAtual + 1, 0, {
-    id: crypto.randomUUID(), // ID único que impede o React de reaproveitar o estado
-    enunciado: '', 
-    opcoes: { A: '', B: '', C: '', D: '' }, 
-    respostaCorreta: 'A', 
-    temImagem: false
-  });
-  setQuestoesExtraidas(novasQuestoes);
-};
+    const novasQuestoes = [...questoesExtraidas];
+    novasQuestoes.splice(indexAtual + 1, 0, {
+      id: crypto.randomUUID(), // ID único que impede o React de reaproveitar o estado
+      enunciado: '',
+      opcoes: { A: '', B: '', C: '', D: '' },
+      respostaCorreta: 'A',
+      temImagem: false
+    });
+    setQuestoesExtraidas(novasQuestoes);
+  };
 
   const salvarQuestaoIndividual = async (indexQuestao, questao) => {
     if (!avaliacaoIdAtual) {
@@ -376,128 +318,55 @@ function Dashboard() {
 
         {/* IA */}
         {/* COLUNA 1: IMPORTAR PROVA (PDF) */}
-      <Paper p="xl" radius="md" withBorder bg="indigo.0">
-        <Title order={2} size="h4" mb="md" c="indigo.9">🤖 Importar Prova (PDF)</Title>
-        
-        <Stack gap="md">
-          <FileInput
-            label="Selecione a Prova em PDF"
-            placeholder="Clique para selecionar o arquivo PDF"
-            accept="application/pdf"
-            value={arquivoPdf}
-            onChange={(file) => {
-              if (file) {
-                setArquivoPdf(file);
-                setNomeAvaliacao(file.name.replace(/\.[^/.]+$/, ""));
-                setAvaliacaoIdAtual(null);
-                setStatusIA(`Arquivo "${file.name}" carregado.`);
-              } else {
-                setArquivoPdf(null);
-                setStatusIA('');
-              }
-            }}
-          />
+        <Paper p="xl" radius="md" withBorder bg="indigo.0">
+          <Title order={2} size="h4" mb="md" c="indigo.9">🤖 Importar Prova (PDF)</Title>
 
-          <Select
-            label="Modelo da IA"
-            placeholder={carregandoModelos ? "Carregando modelos..." : "Selecione o modelo"}
-            data={modelosDisponiveis.map(m => ({ value: m, label: m }))}
-            value={modeloSelecionado}
-            onChange={(val) => setModeloSelecionado(val || '')}
-            disabled={carregandoModelos}
-          />
+          <Stack gap="md">
+            <FileInput
+              label="Selecione a Prova em PDF"
+              placeholder="Clique para selecionar o arquivo PDF"
+              accept="application/pdf"
+              value={arquivoPdf}
+              onChange={(file) => {
+                if (file) {
+                  setArquivoPdf(file);
+                  setNomeAvaliacao(file.name.replace(/\.[^/.]+$/, ""));
+                  setAvaliacaoIdAtual(null);
+                  setStatusIA(`Arquivo "${file.name}" carregado.`);
+                } else {
+                  setArquivoPdf(null);
+                  setStatusIA('');
+                }
+              }}
+            />
 
-          <Button 
-            color="indigo" 
-            fullWidth 
-            onClick={processarComIA} 
-            disabled={!arquivoPdf || !modeloSelecionado || statusIA.includes('Aguarde')}
-            loading={statusIA.includes('Aguarde')}
-          >
-            {statusIA.includes('Aguarde') ? 'Processando...' : 'Extrair com IA'}
-          </Button>
+            <Select
+              label="Modelo da IA"
+              placeholder={carregandoModelos ? "Carregando modelos..." : "Selecione o modelo"}
+              data={modelosDisponiveis.map(m => ({ value: m, label: m }))}
+              value={modeloSelecionado}
+              onChange={(val) => setModeloSelecionado(val || '')}
+              disabled={carregandoModelos}
+            />
 
-          {statusIA && <Text size="xs" fw={700} c="indigo">{statusIA}</Text>}
-        </Stack>
-      </Paper>
+            <Button
+              color="indigo"
+              fullWidth
+              onClick={processarComIA}
+              disabled={!arquivoPdf || !modeloSelecionado || statusIA.includes('Aguarde')}
+              loading={statusIA.includes('Aguarde')}
+            >
+              {statusIA.includes('Aguarde') ? 'Processando...' : 'Extrair com IA'}
+            </Button>
 
-        {/* INSERÇÃO MANUAL */}
-        <div style={{ flex: '1', minWidth: '300px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '8px', border: '1px solid #ddd' }}>
-          <h2>✍️ Inserção Manual</h2>
+            {statusIA && <Text size="xs" fw={700} c="indigo">{statusIA}</Text>}
+          </Stack>
+        </Paper>
 
-          <form onSubmit={salvarQuestaoManual} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '15px' }}>
-
-            <div style={{ display: 'flex', gap: '15px', alignItems: 'center', backgroundColor: '#fff', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
-              <strong style={{ fontSize: '13px', color: '#475569' }}>Tipo de Questão:</strong>
-              <label style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', color: '#1e293b' }}>
-                <input
-                  type="radio"
-                  name="tipoManual"
-                  value="multipla"
-                  checked={tipoManual === 'multipla'}
-                  onChange={() => setTipoManual('multipla')}
-                  style={{ marginRight: '5px' }}
-                />
-                🔘 Múltipla Escolha
-              </label>
-              <label style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', color: '#1e293b' }}>
-                <input
-                  type="radio"
-                  name="tipoManual"
-                  value="discursiva"
-                  checked={tipoManual === 'discursiva'}
-                  onChange={() => setTipoManual('discursiva')}
-                  style={{ marginRight: '5px' }}
-                />
-                ✏️ Subjetiva
-              </label>
-            </div>
-
-            <div style={{ backgroundColor: 'white' }}>
-              <ReactQuill theme="snow" value={enunciado} onChange={setEnunciado} placeholder="Enunciado (Cole imagens aqui com Ctrl+V)" />
-            </div>
-
-            {tipoManual === 'multipla' ? (
-              <>
-                {opcoes.map((opcaoTexto, index) => {
-                  const letra = String.fromCharCode(65 + index);
-                  return (
-                    <div key={index} style={{ display: 'flex', gap: '5px' }}>
-                      <span style={{ padding: '8px', backgroundColor: '#eee', borderRadius: '4px', fontWeight: 'bold' }}>{letra}</span>
-                      <input type="text" required value={opcaoTexto} onChange={(e) => atualizarOpcao(index, e.target.value)} placeholder={`Opção ${letra}`} style={{ flex: 1, padding: '8px' }} />
-                      <button type="button" onClick={() => removerOpcao(index)} style={{ padding: '8px', backgroundColor: '#ffcccc', color: '#cc0000', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>X</button>
-                    </div>
-                  );
-                })}
-                <button type="button" onClick={adicionarOpcao} style={{ padding: '8px', backgroundColor: '#ddd', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>+ Adicionar Alternativa</button>
-                <div>
-                  <strong style={{ fontSize: '13px', color: '#334155' }}>Alternativa Correta: </strong>
-                  <select value={indiceCorreta} onChange={(e) => setIndiceCorreta(Number(e.target.value))} style={{ padding: '5px', marginLeft: '5px' }}>
-                    {opcoes.map((_, index) => <option key={index} value={index}>{String.fromCharCode(65 + index)}</option>)}
-                  </select>
-                </div>
-              </>
-            ) : (
-              <div>
-                <label style={{ display: 'block', fontWeight: 'bold', fontSize: '13px', color: '#475569', marginBottom: '4px' }}>
-                  Espelho de Resposta / Critérios de Correção (Visível para o Professor):
-                </label>
-                <textarea
-                  rows="3"
-                  placeholder="Instruções ou pontos essenciais esperados na resposta..."
-                  value={espelhoResposta}
-                  onChange={(e) => setEspelhoResposta(e.target.value)}
-                  style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}
-                />
-              </div>
-            )}
-
-            <button type="submit" style={{ padding: '12px', backgroundColor: '#4CAF50', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginTop: '10px' }}>
-              Salvar Manualmente
-            </button>
-            {statusManual && <p style={{ textAlign: 'center', color: statusManual.includes('sucesso') ? 'green' : 'red', fontSize: '14px' }}>{statusManual}</p>}
-          </form>
-        </div>
+        {/* COLUNA 2: INSERÇÃO MANUAL */}
+        <FormularioQuestaoManual
+          professorId={usuario.uid}
+        />
       </SimpleGrid>
 
       {/* ÁREA DE REVISÃO EDITÁVEL */}
