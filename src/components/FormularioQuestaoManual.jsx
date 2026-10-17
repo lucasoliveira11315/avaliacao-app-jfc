@@ -14,8 +14,7 @@ import {
   Text,
   Paper
 } from '@mantine/core';
-import ReactQuill from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
+import SunEditorWrapper from './SunEditorWrapper';
 
 function FormularioQuestaoManual({
   professorId,
@@ -46,9 +45,9 @@ function FormularioQuestaoManual({
       const opcoesObjeto = isDiscursiva
         ? null
         : opcoes.reduce((acc, texto, index) => {
-            acc[String.fromCharCode(65 + index)] = texto;
-            return acc;
-          }, {});
+          acc[String.fromCharCode(65 + index)] = texto;
+          return acc;
+        }, {});
 
       onChange({
         tipo: tipoManual,
@@ -91,9 +90,9 @@ function FormularioQuestaoManual({
     const opcoesObjeto = isDiscursiva
       ? null
       : opcoes.reduce((acc, texto, index) => {
-          acc[String.fromCharCode(65 + index)] = texto;
-          return acc;
-        }, {});
+        acc[String.fromCharCode(65 + index)] = texto;
+        return acc;
+      }, {});
 
     const idFinalAvaliacao = avaliacaoId || avaliacaoIdSelecionada || null;
     const objAvaliacao = avaliacoesLista.find((a) => a.id === idFinalAvaliacao);
@@ -149,8 +148,7 @@ function FormularioQuestaoManual({
         </Radio.Group>
 
         <Paper withBorder p="xs" bg="white" radius="sm">
-          <ReactQuill
-            theme="snow"
+          <SunEditorWrapper
             value={enunciado}
             onChange={setEnunciado}
             placeholder="Enunciado da questão..."

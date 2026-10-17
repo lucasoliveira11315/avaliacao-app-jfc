@@ -4,24 +4,23 @@ import { signOut, onAuthStateChanged } from 'firebase/auth';
 import { collection, addDoc, doc, getDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { GoogleGenAI } from '@google/genai';
-import { 
-  Container, 
-  Title, 
-  Text, 
-  Button, 
-  Group, 
-  Paper, 
-  SimpleGrid, 
-  Select, 
-  FileInput, 
-  TextInput, 
-  Badge, 
-  Alert, 
-  Loader, 
-  Stack 
+import {
+  Container,
+  Title,
+  Text,
+  Button,
+  Group,
+  Paper,
+  SimpleGrid,
+  Select,
+  FileInput,
+  TextInput,
+  Badge,
+  Alert,
+  Loader,
+  Stack
 } from '@mantine/core';
-import ReactQuill from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
+import SunEditorWrapper from '../components/SunEditorWrapper';
 import FormularioQuestaoManual from '../components/FormularioQuestaoManual';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
@@ -257,7 +256,7 @@ function Dashboard() {
     setStatusIA('Salvando as questões restantes...');
     try {
       const dataBase = Date.now();
-      
+
       for (let i = 0; i < questoesExtraidas.length; i++) {
         const q = questoesExtraidas[i];
 
@@ -502,10 +501,10 @@ function Dashboard() {
                   )}
 
                   <Paper withBorder p="xs" bg="white" mb="md" radius="sm">
-                    <ReactQuill
-                      theme="snow"
+                    <SunEditorWrapper
                       value={q.enunciado}
                       onChange={(conteudo) => lidarComEdicaoQuestao(indexQuestao, 'enunciado', conteudo)}
+                      placeholder="Enunciado da questão..."
                     />
                   </Paper>
 
