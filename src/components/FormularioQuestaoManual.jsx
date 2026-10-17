@@ -1,4 +1,4 @@
-import { useState, useEffect, memo } from 'react';
+import { useState, useEffect, useRef, memo } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import {
@@ -35,6 +35,8 @@ function FormularioQuestaoManual({
   const [avaliacaoIdSelecionada, setAvaliacaoIdSelecionada] = useState(avaliacaoId || '');
   const [statusManual, setStatusManual] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   // DEBOUNCE: Sincroniza com o Dashboard apenas 300ms após o usuário parar de digitar
   useEffect(() => {
@@ -49,7 +51,7 @@ function FormularioQuestaoManual({
           return acc;
         }, {});
 
-      onChange({
+      onChonChangeRef.currentange({
         tipo: tipoManual,
         enunciado,
         opcoes: opcoesObjeto,
@@ -59,7 +61,7 @@ function FormularioQuestaoManual({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [tipoManual, enunciado, opcoes, indiceCorreta, espelhoResposta, onChange]);
+  }, [tipoManual, enunciado, opcoes, indiceCorreta, espelhoResposta]);
 
   const atualizarOpcao = (index, valor) => {
     const novasOpcoes = [...opcoes];
