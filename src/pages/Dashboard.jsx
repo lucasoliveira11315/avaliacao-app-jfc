@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { auth, db } from '../firebase';
 import { signOut, onAuthStateChanged } from 'firebase/auth';
 import { collection, addDoc, doc, getDoc } from 'firebase/firestore';
@@ -103,7 +103,6 @@ function Dashboard() {
     }
   };
 
-  // --- FUNÇÕES DA IA E PDF ---
   const converterParaBase64 = (arquivo) => {
     return new Promise((resolve, reject) => {
       const leitor = new FileReader();
@@ -175,26 +174,54 @@ function Dashboard() {
     }
   };
 
-  const lidarComEdicaoQuestao = (indexQuestao, campo, valor, letraOpcao = null) => {
-    const novasQuestoes = [...questoesExtraidas];
-    if (letraOpcao) novasQuestoes[indexQuestao].opcoes[letraOpcao] = valor;
-    else novasQuestoes[indexQuestao][campo] = valor;
-    setQuestoesExtraidas(novasQuestoes);
-  };
-
-  const removerQuestaoExtraida = (indexParaRemover) => {
-    const novasQuestoes = questoesExtraidas.filter((_, index) => index !== indexParaRemover);
-    setQuestoesExtraidas(novasQuestoes);
-  };
-
-  const adicionarQuestaoEmBranco = (indexAtual) => {
-    const novasQuestoes = [...questoesExtraidas];
-    novasQuestoes.splice(indexAtual + 1, 0, {
-      id: crypto.randomUUID(),
-      esFormularioManual: true
+  const lidarComEdicaoQuestao = useCallback((indexQuestao, campo, valor, letraOpcao = null) => {
+    setQuestoesExtraidas((prev) => {
+      const novasQuestoes = [...prev];
+      if (letraOpcao) {
+        novasQuestoes[indexQuestao] = {
+          ...novasQuestoes[indexQuestao],
+          opcoes: { ...novasQuestoes[indexQuestao].opcoes, [letraOpcao]: valor }
+        };
+      } else {
+        novasQuestoes[indexQuestao] = {
+          ...novasQuestoes[indexQuestao],
+          [campo]: valor
+        };
+      }
+      return novasQuestoes;
     });
-    setQuestoesExtraidas(novasQuestoes);
-  };
+  }, []);
+
+  const lidarComAtualizacaoManual = useCallback((indexQuestao, dados) => {
+    setQuestoesExtraidas((prev) => {
+      const novasQuestoes = [...prev];
+      novasQuestoes[indexQuestao] = {
+        ...novasQuestoes[indexQuestao],
+        ...dados
+      };
+      return novasQuestoes;
+    });
+  }, []);
+
+  const removerQuestaoExtraida = useCallback((indexParaRemover) => {
+    setQuestoesExtraidas((prev) => prev.filter((_, index) => index !== indexParaRemover));
+  }, []);
+
+  const adicionarQuestaoEmBranco = useCallback((indexAtual) => {
+    setQuestoesExtraidas((prev) => {
+      const novasQuestoes = [...prev];
+      novasQuestoes.splice(indexAtual + 1, 0, {
+        id: crypto.randomUUID(),
+        esFormularioManual: true,
+        tipo: 'multipla',
+        enunciado: '',
+        opcoes: { A: '', B: '', C: '', D: '' },
+        respostaCorreta: 'A',
+        espelhoResposta: ''
+      });
+      return novasQuestoes;
+    });
+  }, []);
 
   const salvarQuestaoIndividual = async (indexQuestao, questao) => {
     if (!avaliacaoIdAtual) {
@@ -229,21 +256,31 @@ function Dashboard() {
 
     setStatusIA('Salvando as questões restantes...');
     try {
-      for (const q of questoesExtraidas) {
-        if (q.esFormularioManual) continue; // Pula questões manuais não enviadas
+      const dataBase = Date.now();
+      
+      for (let i = 0; i < questoesExtraidas.length; i++) {
+        const q = questoesExtraidas[i];
+
+        if (q.esFormularioManual && (!q.enunciado || !q.enunciado.trim())) {
+          continue;
+        }
+
+        const timestampCriacao = new Date(dataBase + i * 50);
 
         await addDoc(collection(db, "questoes"), {
-          tipo: 'multipla',
+          tipo: q.tipo || 'multipla',
           enunciado: q.enunciado,
-          opcoes: q.opcoes,
-          respostaCorreta: q.respostaCorreta || 'A',
+          opcoes: q.opcoes || null,
+          respostaCorreta: q.respostaCorreta || (q.tipo === 'discursiva' ? null : 'A'),
+          espelhoResposta: q.espelhoResposta || '',
           avaliacaoId: avaliacaoIdAtual,
           avaliacaoNome: nomeAvaliacao,
           professorId: usuario.uid,
-          dataCriacao: new Date(),
-          origem: `ia_${modeloSelecionado}_lote`
+          dataCriacao: timestampCriacao,
+          origem: q.esFormularioManual ? 'manual_lote' : `ia_${modeloSelecionado}_lote`
         });
       }
+
       setStatusIA('✅ Todas as questões restantes foram salvas!');
       setQuestoesExtraidas([]);
       setArquivoPdf(null);
@@ -317,7 +354,6 @@ function Dashboard() {
       </Text>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-        {/* COLUNA 1: IMPORTAR PROVA (PDF) */}
         <Paper p="xl" radius="md" withBorder bg="indigo.0">
           <Title order={2} size="h4" mb="md" c="indigo.9">🤖 Importar Prova (PDF)</Title>
 
@@ -363,7 +399,6 @@ function Dashboard() {
           </Stack>
         </Paper>
 
-        {/* COLUNA 2: INSERÇÃO MANUAL */}
         <Paper p="xl" radius="md" withBorder bg="gray.0">
           <FormularioQuestaoManual
             professorId={usuario.uid}
@@ -371,11 +406,9 @@ function Dashboard() {
         </Paper>
       </SimpleGrid>
 
-      {/* ÁREA DE REVISÃO EDITÁVEL */}
       {questoesExtraidas.length > 0 && (
         <Paper mt="xl" p="xl" radius="md" withBorder bg="white">
 
-          {/* VINCULAR A UMA AVALIAÇÃO */}
           <Alert color="green" variant="light" radius="md" title="📁 Vincular a uma Avaliação" mb="lg">
             <Group gap="sm" mt="xs">
               <TextInput
@@ -411,10 +444,8 @@ function Dashboard() {
             </Button>
           </Group>
 
-          {/* LISTA DE QUESTÕES EXTRAÍDAS E INSERÇÕES MANUAIS */}
           <Stack gap="lg">
             {questoesExtraidas.map((q, indexQuestao) => {
-              // CASO 1: SE FOR UMA QUESTÃO EM BRANCO MANUAL
               if (q.esFormularioManual) {
                 return (
                   <Paper key={q.id} p="md" radius="md" withBorder bg="gray.0">
@@ -422,28 +453,27 @@ function Dashboard() {
                       <Text fw={700} c="indigo">
                         Questão {indexQuestao + 1} (Inserção Manual)
                       </Text>
-                      <Group gap="xs">
-                      <Button size="xs" variant="default" onClick={() => adicionarQuestaoEmBranco(indexQuestao)}>
-                        + Questão em branco
-                      </Button>
-                      <Button size="xs" color="red" variant="subtle" onClick={() => removerQuestaoExtraida(indexQuestao)}>
+                      <Button
+                        size="xs"
+                        color="red"
+                        variant="subtle"
+                        onClick={() => removerQuestaoExtraida(indexQuestao)}
+                      >
                         Excluir
                       </Button>
-                    </Group>
                     </Group>
 
                     <FormularioQuestaoManual
                       professorId={usuario.uid}
                       avaliacaoId={avaliacaoIdAtual}
-                      avaliacaoNome={nomeAvaliacao}
                       titulo=""
+                      onChange={(dados) => lidarComAtualizacaoManual(indexQuestao, dados)}
                       onSucesso={() => removerQuestaoExtraida(indexQuestao)}
                     />
                   </Paper>
                 );
               }
 
-              // CASO 2: QUESTÃO DA IA PARA REVISÃO
               return (
                 <Paper
                   key={q.id || indexQuestao}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import {
@@ -17,14 +17,14 @@ import {
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 
-export default function FormularioQuestaoManual({
+function FormularioQuestaoManual({
   professorId,
   avaliacaoId = null,
   avaliacaoNome = null,
   avaliacoesLista = [],
   permitirSelecaoAvaliacao = false,
-  salvarNoBanco = true, // Se true, salva no Firestore; se false, apenas executa o callback
-  onAdicionarEmMemoria,  // Recebe a questão para adicionar a uma lista local (ex: revisão)
+  salvarNoBanco = true,
+  onChange,
   onSucesso,
   titulo = '✍️ Inserção Manual'
 }) {
@@ -36,6 +36,31 @@ export default function FormularioQuestaoManual({
   const [avaliacaoIdSelecionada, setAvaliacaoIdSelecionada] = useState(avaliacaoId || '');
   const [statusManual, setStatusManual] = useState('');
   const [carregando, setCarregando] = useState(false);
+
+  // DEBOUNCE: Sincroniza com o Dashboard apenas 300ms após o usuário parar de digitar
+  useEffect(() => {
+    if (!onChange) return;
+
+    const timer = setTimeout(() => {
+      const isDiscursiva = tipoManual === 'discursiva';
+      const opcoesObjeto = isDiscursiva
+        ? null
+        : opcoes.reduce((acc, texto, index) => {
+            acc[String.fromCharCode(65 + index)] = texto;
+            return acc;
+          }, {});
+
+      onChange({
+        tipo: tipoManual,
+        enunciado,
+        opcoes: opcoesObjeto,
+        respostaCorreta: isDiscursiva ? null : String.fromCharCode(65 + Number(indiceCorreta)),
+        espelhoResposta: isDiscursiva ? espelhoResposta : ''
+      });
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [tipoManual, enunciado, opcoes, indiceCorreta, espelhoResposta, onChange]);
 
   const atualizarOpcao = (index, valor) => {
     const novasOpcoes = [...opcoes];
@@ -56,7 +81,7 @@ export default function FormularioQuestaoManual({
   };
 
   const salvarQuestaoManual = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     if (!enunciado.trim()) return alert('Digite o enunciado da questão.');
 
     setStatusManual('Processando...');
@@ -75,7 +100,6 @@ export default function FormularioQuestaoManual({
     const nomeFinalAvaliacao = avaliacaoNome || (objAvaliacao ? objAvaliacao.nome : null);
 
     const novaQuestaoObjeto = {
-      id: crypto.randomUUID(), // ID único para evitar o bug de key do React
       tipo: tipoManual,
       enunciado,
       opcoes: opcoesObjeto,
@@ -91,17 +115,9 @@ export default function FormularioQuestaoManual({
     try {
       if (salvarNoBanco) {
         await addDoc(collection(db, 'questoes'), novaQuestaoObjeto);
-        setStatusManual('Questão salva no banco com sucesso!');
-      } else {
-        setStatusManual('Questão adicionada!');
+        setStatusManual('Questão salva com sucesso!');
       }
 
-      // Se foi passado callback para adicionar na lista em memória (ex: revisão)
-      if (onAdicionarEmMemoria) {
-        onAdicionarEmMemoria(novaQuestaoObjeto);
-      }
-
-      // Limpa os campos
       setEnunciado('');
       setOpcoes(['', '', '', '']);
       setIndiceCorreta(0);
@@ -208,7 +224,7 @@ export default function FormularioQuestaoManual({
         )}
 
         <Button type="submit" color="green" fullWidth mt="sm" loading={carregando}>
-          {salvarNoBanco ? 'Salvar Questão' : 'Adicionar à Lista de Revisão'}
+          Salvar Questão Individualmente
         </Button>
 
         {statusManual && (
@@ -225,3 +241,5 @@ export default function FormularioQuestaoManual({
     </form>
   );
 }
+
+export default memo(FormularioQuestaoManual);
