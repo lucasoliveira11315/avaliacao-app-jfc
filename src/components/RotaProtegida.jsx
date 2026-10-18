@@ -3,18 +3,20 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { auth, db } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
+import { Container, Stack, Loader, Text } from '@mantine/core';
 
 export default function RotaProtegida({ apenasAdmin = false }) {
   const [statusAuth, setStatusAuth] = useState({
     carregando: true,
     autorizado: false,
-    isAdmin: false
+    isAdmin: false,
+    usuario: null
   });
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, async (user) => {
       if (!user) {
-        setStatusAuth({ carregando: false, autorizado: false, isAdmin: false });
+        setStatusAuth({ carregando: false, autorizado: false, isAdmin: false, usuario: null });
         return;
       }
 
@@ -28,14 +30,15 @@ export default function RotaProtegida({ apenasAdmin = false }) {
           setStatusAuth({
             carregando: false,
             autorizado: true,
-            isAdmin: dados.role === 'admin'
+            isAdmin: dados.role === 'admin',
+            usuario: user
           });
         } else {
-          setStatusAuth({ carregando: false, autorizado: false, isAdmin: false });
+          setStatusAuth({ carregando: false, autorizado: false, isAdmin: false, usuario: user });
         }
       } catch (error) {
         console.error("Erro ao verificar permissão na rota:", error);
-        setStatusAuth({ carregando: false, autorizado: false, isAdmin: false });
+        setStatusAuth({ carregando: false, autorizado: false, isAdmin: false, usuario: null });
       }
     });
 
@@ -44,9 +47,12 @@ export default function RotaProtegida({ apenasAdmin = false }) {
 
   if (statusAuth.carregando) {
     return (
-      <div style={{ textAlign: 'center', marginTop: '80px', fontFamily: 'sans-serif' }}>
-        <h3>Verificando permissões de acesso...</h3>
-      </div>
+      <Container size="xs" py={80}>
+        <Stack align="center" gap="md">
+          <Loader size="lg" color="indigo" />
+          <Text fw={500} c="dimmed">Verificando permissões de acesso...</Text>
+        </Stack>
+      </Container>
     );
   }
 
@@ -60,6 +66,7 @@ export default function RotaProtegida({ apenasAdmin = false }) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  // Liberado -> Renderiza a página solicitada
-  return <Outlet />;
+  // REFATORAÇÃO: Repassa 'usuario' e 'isAdmin' via contexto do Outlet para que páginas
+  // filhas (como o Dashboard) não precisem refazer a consulta no Firestore.
+  return <Outlet context={{ usuario: statusAuth.usuario, isAdmin: statusAuth.isAdmin }} />;
 }
