@@ -89,19 +89,9 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
       bg="gray.0"
       style={{ borderColor: questao.temImagem ? '#f59e0b' : undefined }}
     >
-      <Group justify="space-between" mb="sm">
-        <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
-          Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
-        </Text>
-        <Group gap="xs">
-          <Button size="xs" variant="default" onClick={() => onAdicionarAbaixo(questao.id)}>
-            + Questão em branco
-          </Button>
-          <Button size="xs" color="red" variant="subtle" onClick={() => onRemover(questao.id)}>
-            Excluir
-          </Button>
-        </Group>
-      </Group>
+      <Text fw={700} mb="sm" c={questao.esFormularioManual ? 'indigo' : undefined}>
+        Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
+      </Text>
 
       {questao.temImagem && (
         <Alert color="red" variant="filled" mb="sm">
@@ -121,6 +111,8 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
         textoBotaoSalvar="💾 Enviar ao Banco de Dados"
         onChange={onChange}
         onSucesso={onRemover}
+        onAdicionarAbaixo={onAdicionarAbaixo}
+        onRemover={onRemover}
       />
     </Paper>
   );

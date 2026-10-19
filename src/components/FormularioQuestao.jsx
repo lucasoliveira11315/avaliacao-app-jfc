@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
+import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text, Paper } from '@mantine/core';
@@ -18,6 +18,8 @@ function FormularioQuestao({
   origem = 'manual',
   onChange,
   onSucesso,
+  onAdicionarAbaixo,
+  onRemover,
   titulo = '✍️ Inserção Manual',
   textoBotaoSalvar = 'Salvar Questão Individualmente'
 }) {
@@ -192,11 +194,6 @@ function FormularioQuestao({
     }
   };
 
-  const opcoesSelectCorreta = useMemo(
-    () => Object.keys(dados.opcoes || {}).map((letra) => ({ value: letra, label: letra })),
-    [dados.opcoes]
-  );
-
   return (
     <form onSubmit={salvarQuestao}>
       <Stack gap="sm">
@@ -224,26 +221,49 @@ function FormularioQuestao({
 
         {dados.tipo === 'multipla' ? (
           <>
-            {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => (
-              <Group key={letra} gap="xs">
-                <Badge size="lg" variant="filled" color="gray">{letra}</Badge>
-                <TextInput
-                  style={{ flex: 1 }}
-                  value={opcaoTexto}
-                  onChange={(e) => atualizarOpcao(letra, e.target.value)}
-                  placeholder={`Opção ${letra}`}
-                  required
-                />
-                <Button
-                  color="red"
-                  variant="subtle"
-                  type="button"
-                  onClick={() => removerOpcao(letra)}
-                >
-                  X
-                </Button>
-              </Group>
-            ))}
+            <Text size="xs" c="dimmed">
+              Clique na letra (A, B, C...) para marcar a alternativa correta:
+            </Text>
+            {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
+              const isCorreta = dados.respostaCorreta === letra;
+              return (
+                <Group key={letra} gap="xs">
+                  <Badge
+                    component="button"
+                    type="button"
+                    size="lg"
+                    circle
+                    variant="filled"
+                    color={isCorreta ? 'green' : 'gray'}
+                    onClick={() => atualizarCampo('respostaCorreta', letra)}
+                    title={isCorreta ? `Alternativa ${letra} (Correta)` : `Marcar alternativa ${letra} como correta`}
+                    style={{
+                      cursor: 'pointer',
+                      border: isCorreta ? '2px solid #15803d' : 'none',
+                      transition: 'transform 0.1s ease, background-color 0.15s ease',
+                      transform: isCorreta ? 'scale(1.08)' : 'scale(1)'
+                    }}
+                  >
+                    {letra}
+                  </Badge>
+                  <TextInput
+                    style={{ flex: 1 }}
+                    value={opcaoTexto}
+                    onChange={(e) => atualizarOpcao(letra, e.target.value)}
+                    placeholder={`Opção ${letra}`}
+                    required
+                  />
+                  <Button
+                    color="red"
+                    variant="subtle"
+                    type="button"
+                    onClick={() => removerOpcao(letra)}
+                  >
+                    X
+                  </Button>
+                </Group>
+              );
+            })}
 
             <Button
               type="button"
@@ -253,13 +273,6 @@ function FormularioQuestao({
             >
               + Adicionar Alternativa
             </Button>
-
-            <Select
-              label="Alternativa Correta"
-              value={dados.respostaCorreta}
-              onChange={(val) => atualizarCampo('respostaCorreta', val || 'A')}
-              data={opcoesSelectCorreta}
-            />
           </>
         ) : (
           <Textarea
@@ -282,9 +295,35 @@ function FormularioQuestao({
           />
         )}
 
-        <Button type="submit" color="green" fullWidth mt="sm" loading={carregando}>
-          {textoBotaoSalvar}
-        </Button>
+        <Group mt="sm" gap="sm">
+          {onAdicionarAbaixo && (
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => onAdicionarAbaixo(questaoId)}
+            >
+              + Questão em branco
+            </Button>
+          )}
+          {onRemover && (
+            <Button
+              type="button"
+              color="red"
+              variant="light"
+              onClick={() => onRemover(questaoId)}
+            >
+              Excluir
+            </Button>
+          )}
+          <Button
+            type="submit"
+            color="green"
+            style={{ flex: 1 }}
+            loading={carregando}
+          >
+            {textoBotaoSalvar}
+          </Button>
+        </Group>
 
         {statusManual && (
           <Text
