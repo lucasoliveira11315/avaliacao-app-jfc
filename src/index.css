@@ -1,0 +1,70 @@
+/* ============================================================================
+   Integração Visual do SunEditor com o Design System do Mantine v7
+   ============================================================================ */
+
+.sun-editor {
+  border: 1px solid var(--mantine-color-gray-4) !important;
+  border-radius: var(--mantine-radius-sm) !important;
+  font-family: var(--mantine-font-family) !important;
+  background-color: var(--mantine-color-white) !important;
+  overflow: hidden;
+  transition: border-color 100ms ease;
+}
+
+/* Destaque da borda ao focar no editor (idêntico ao TextInput do Mantine) */
+.sun-editor:focus-within {
+  border-color: var(--mantine-primary-color-filled) !important;
+}
+
+/* Barra de ferramentas limpa e integrada ao estilo Mantine */
+.sun-editor .se-toolbar {
+  background-color: var(--mantine-color-gray-0) !important;
+  outline: none !important;
+  border-bottom: 1px solid var(--mantine-color-gray-3) !important;
+  padding: 4px 6px !important;
+}
+
+/* Agrupamento de botões sem bordas pesadas */
+.sun-editor .se-btn-module-border {
+  border: none !important;
+  border-right: 1px solid var(--mantine-color-gray-3) !important;
+  border-radius: 0 !important;
+  margin-right: 4px !important;
+  padding-right: 4px !important;
+}
+
+.sun-editor .se-btn-module-border:last-child {
+  border-right: none !important;
+}
+
+/* Botões da toolbar mais suaves e arredondados */
+.sun-editor .se-btn {
+  border-radius: var(--mantine-radius-xs) !important;
+  color: var(--mantine-color-gray-7) !important;
+  width: 30px !important;
+  height: 30px !important;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.sun-editor .se-btn:hover:not(:disabled) {
+  background-color: var(--mantine-color-gray-2) !important;
+  color: var(--mantine-color-dark-7) !important;
+}
+
+.sun-editor .se-btn.active {
+  background-color: var(--mantine-primary-color-light) !important;
+  color: var(--mantine-primary-color-light-color) !important;
+}
+
+/* Área de texto e placeholder */
+.sun-editor .se-wrapper .se-wrapper-inner {
+  min-height: 110px !important;
+  padding: 10px 12px !important;
+}
+
+.sun-editor .se-wrapper .se-placeholder {
+  color: var(--mantine-color-placeholder) !important;
+  font-family: var(--mantine-font-family) !important;
+  font-size: 14px !important;
+  padding: 10px 12px !important;
+}

@@ -9,7 +9,8 @@ const Editor = typeof SunEditor === 'function' ? SunEditor : (SunEditor.default 
 
 // Opções estáticas fora do componente para não recriar o objeto a cada renderização
 const OPCOES_EDITOR = {
-  height: '180px',
+  height: 'auto',
+  minHeight: '110px',
   katex: katex, // Integra o renderizador de LaTeX
   buttonList: [
     ['bold', 'underline', 'italic', 'strike'],
@@ -18,17 +19,18 @@ const OPCOES_EDITOR = {
     ['table', 'link', 'image', 'math'], // 'math' é o botão de fórmulas
     ['fullScreen', 'codeView']
   ],
-  resizingBar: false,
-  showPathLabel: false,
-  defaultStyle: 'font-family: inherit; font-size: 14px;'
+  resizingBar: true,
+  showPathLabel: true,
+  defaultStyle: 'font-family: var(--mantine-font-family, inherit); font-size: 14px;'
 };
 
-function SunEditorWrapper({ value, onChange, placeholder = 'Digite aqui...' }) {
+function SunEditorWrapper({ value, onChange, placeholder = 'Digite aqui...', height = 'auto' }) {
   return (
     <Editor
       setContents={value || ''}
       onChange={onChange}
       placeholder={placeholder}
+      height={height}
       setOptions={OPCOES_EDITOR}
     />
   );

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
-import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text, Paper } from '@mantine/core';
+import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text } from '@mantine/core';
 import SunEditorWrapper from './SunEditorWrapper';
 import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, formatarQuestaoParaBanco } from '../utils/questoes';
 
@@ -210,14 +210,12 @@ function FormularioQuestao({
           </Group>
         </Radio.Group>
 
-        <Paper withBorder p="xs" bg="white" radius="sm">
-          <SunEditorWrapper
-            key={versaoResetEditor}
-            value={dados.enunciado}
-            onChange={lidarComMudancaEnunciado}
-            placeholder="Enunciado da questão..."
-          />
-        </Paper>
+        <SunEditorWrapper
+          key={versaoResetEditor}
+          value={dados.enunciado}
+          onChange={lidarComMudancaEnunciado}
+          placeholder="Enunciado da questão..."
+        />
 
         {dados.tipo === 'multipla' ? (
           <>
