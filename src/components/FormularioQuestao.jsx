@@ -296,6 +296,13 @@ function FormularioQuestao({
         )}
 
         <Group mt="sm" gap="sm">
+          <Button
+            type="submit"
+            color="green"
+            loading={carregando}
+          >
+            {textoBotaoSalvar}
+          </Button>
           {onAdicionarAbaixo && (
             <Button
               type="button"
@@ -315,14 +322,6 @@ function FormularioQuestao({
               Excluir
             </Button>
           )}
-          <Button
-            type="submit"
-            color="green"
-            style={{ flex: 1 }}
-            loading={carregando}
-          >
-            {textoBotaoSalvar}
-          </Button>
         </Group>
 
         {statusManual && (
