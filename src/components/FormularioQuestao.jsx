@@ -229,6 +229,7 @@ function FormularioQuestao({
                   <Badge
                     component="button"
                     type="button"
+                    translate="no"
                     size="lg"
                     circle
                     variant="filled"
