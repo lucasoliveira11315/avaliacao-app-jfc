@@ -104,7 +104,7 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
       </Group>
 
       {questao.temImagem && (
-        <Alert color="amber" variant="filled" mb="sm">
+        <Alert color="red" variant="filled" mb="sm">
           ⚠️ A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" pela imagem (Ctrl+V) no quadro abaixo.
         </Alert>
       )}
