@@ -4,9 +4,9 @@ import { signOut } from 'firebase/auth';
 import { collection, addDoc, doc, writeBatch } from 'firebase/firestore';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { GoogleGenAI } from '@google/genai';
-import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileInput, TextInput, Alert, Stack } from '@mantine/core';
+import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileInput, TextInput, Alert, Stack, Checkbox } from '@mantine/core';
 import FormularioQuestao from '../components/FormularioQuestao';
-import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, formatarQuestaoParaBanco } from '../utils/questoes';
+import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, formatarQuestaoParaBanco, processarQuestaoExtraidaIA } from '../utils/questoes';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
@@ -127,6 +127,7 @@ function Dashboard() {
   const [arquivoPdf, setArquivoPdf] = useState(null);
   const [statusIA, setStatusIA] = useState('');
   const [questoesExtraidas, setQuestoesExtraidas] = useState([]);
+  const [usarLatexIA, setUsarLatexIA] = useState(false);
 
   const [modelosDisponiveis, setModelosDisponiveis] = useState([]);
   const [modeloSelecionado, setModeloSelecionado] = useState('');
@@ -187,6 +188,10 @@ function Dashboard() {
     try {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
 
+      const instrucaoMatematica = usarLatexIA
+        ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes ou expressões matemáticas no enunciado (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
+        : `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO TEXTO LIMPO): NÃO use LaTeX nem cifrões ($). Escreva funções, equações e expressões matemáticas como texto puro e limpo usando exclusivamente caracteres normais do teclado (ex: escreva "P(d) = 2d + 5" e NUNCA "𝑃 (𝑑) = 2𝑑 + 5" nem "$P(d) = 2d + 5$"). É proibido usar caracteres matemáticos Unicode itálicos/estilizados vindos da fonte do PDF (como 𝑃, 𝑑, 𝑥, 𝑦); converta todos para letras ASCII comuns (P, d, x, y).`;
+
       const response = await ai.models.generateContent({
         model: modeloSelecionado,
         contents: [
@@ -196,6 +201,7 @@ function Dashboard() {
            2. LIMPEZA DAS ALTERNATIVAS: No objeto "opcoes", NÃO inclua a letra ou prefixo da alternativa no texto (ex: remova "A)", "a)", "(A)", "A -", "A.", etc.). O valor deve conter exclusivamente o texto da alternativa.
            3. PRESERVAÇÃO DE QUEBRAS DE LINHA (HTML): Como o enunciado será exibido em um editor HTML (SunEditor), preserve todas as quebras de linha e parágrafos do texto original usando tags <br> ou <p>. Em questões com afirmativas em algarismos romanos (I, II, III, IV, V...) ou listas de itens, garanta obrigatoriamente uma quebra de linha (<br>) antes de cada item para que nunca fiquem aglomerados na mesma linha.
            4. IMAGENS: Se o enunciado possuir uma imagem, figura, gráfico, tirinha ou tabela, insira o texto "[COLE A IMAGEM AQUI]" na exata posição onde ela deveria aparecer e defina "temImagem": true (caso contrário, use "temImagem": false).
+           ${instrucaoMatematica}
 
            Retorne APENAS um array JSON estritamente neste formato:
            [
@@ -212,8 +218,7 @@ function Dashboard() {
 
       const jsonRetornado = JSON.parse(response.text);
       const questoesComId = jsonRetornado.map((q) => ({
-        ...ESTADO_INICIAL_QUESTAO,
-        ...q,
+        ...processarQuestaoExtraidaIA(q, usarLatexIA),
         id: crypto.randomUUID()
       }));
       setQuestoesExtraidas(questoesComId);
@@ -385,6 +390,13 @@ function Dashboard() {
               value={modeloSelecionado}
               onChange={(val) => setModeloSelecionado(val || '')}
               disabled={carregandoModelos}
+            />
+
+            <Checkbox
+              label="Extrair fórmulas matemáticas em LaTeX (KaTeX)"
+              description="Se desmarcado, converte expressões para texto puro limpo (ex: P(d) = 2d + 5)"
+              checked={usarLatexIA}
+              onChange={(e) => setUsarLatexIA(e.currentTarget.checked)}
             />
 
             <Button

@@ -1,3 +1,5 @@
+import katex from 'katex';
+
 // ============================================================================
 // MODELO ÚNICO E UTILITÁRIOS DE QUESTÕES
 // Se no futuro você quiser adicionar um campo novo (ex: dificuldade: 'media'),
@@ -14,6 +16,72 @@ export const ESTADO_INICIAL_QUESTAO = {
 };
 
 export const htmlEstaVazio = (html = '') => !html.replace(/<[^>]*>|&nbsp;/g, '').trim(); // Remove tags vazias do SunEditor
+
+// Converte caracteres matemáticos estilizados de PDFs (ex: "𝑃 (𝑑)", "𝑥", "𝑦" do bloco Unicode U+1D400..U+1D7FF)
+// para letras e números ASCII normais ("P (d)", "x", "y"), sem afetar acentos do português.
+export function normalizarCaracteresMatematicos(texto = '') {
+  if (!texto || typeof texto !== 'string') return '';
+  return texto.replace(/[\u{1D400}-\u{1D7FF}]/gu, (char) => char.normalize('NFKC'));
+}
+
+// Converte expressões LaTeX ($$...$$ ou $...$) para a estrutura HTML exata do plugin 'math' do SunEditor
+export function converterLatexParaSunEditor(html = '') {
+  if (!html || typeof html !== 'string') return '';
+
+  return html.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, formulaDupla, formulaSimples) => {
+    const expressao = (formulaDupla || formulaSimples || '').trim();
+    if (!expressao) return '';
+
+    try {
+      const katexRenderizado = katex.renderToString(expressao, {
+        throwOnError: false,
+        displayMode: true
+      });
+
+      // Extrai apenas o miolo da tag .katex (como o próprio SunEditor faz internamente)
+      const containerTemp = document.createElement('div');
+      containerTemp.innerHTML = katexRenderizado;
+      const mioloKatex = containerTemp.querySelector('.katex')?.innerHTML || katexRenderizado;
+
+      const expEscapada = expressao
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+      return `<span class="__se__katex katex" contenteditable="false" data-exp="${expEscapada}" data-font-size="1em" style="font-size: 1em;">${mioloKatex}</span>`;
+    } catch {
+      return expressao;
+    }
+  });
+}
+
+// Normaliza e formata uma questão recém-extraída pela IA de acordo com o modo escolhido (LaTeX ou Texto Limpo)
+export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
+  let enunciadoProcessado = normalizarCaracteresMatematicos(questao.enunciado || '');
+
+  if (usarLatex) {
+    enunciadoProcessado = converterLatexParaSunEditor(enunciadoProcessado);
+  } else {
+    // Caso a IA ainda coloque $...$ mesmo no modo texto limpo, remove os cifrões mantendo o texto
+    enunciadoProcessado = enunciadoProcessado.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, f1, f2) => (f1 || f2 || '').trim());
+  }
+
+  const opcoesLimpa = {};
+  if (questao.opcoes && typeof questao.opcoes === 'object') {
+    for (const [letra, valor] of Object.entries(questao.opcoes)) {
+      const textoNormalizado = normalizarCaracteresMatematicos(String(valor || ''));
+      opcoesLimpa[letra] = textoNormalizado.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, f1, f2) => (f1 || f2 || '').trim());
+    }
+  }
+
+  return {
+    ...ESTADO_INICIAL_QUESTAO,
+    ...questao,
+    enunciado: enunciadoProcessado,
+    opcoes: Object.keys(opcoesLimpa).length > 0 ? opcoesLimpa : { ...ESTADO_INICIAL_QUESTAO.opcoes }
+  };
+}
 
 // Centraliza a montagem do documento que vai para o Firestore.
 // Assim, nenhum componente precisa repetir essa lógica de formatação.
