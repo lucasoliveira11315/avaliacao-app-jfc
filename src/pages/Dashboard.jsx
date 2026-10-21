@@ -191,18 +191,21 @@ function Dashboard() {
         model: modeloSelecionado,
         contents: [
           { inlineData: { data: pdfBase64, mimeType: 'application/pdf' } },
-          `Você é um assistente especialista em provas. Leia este PDF e extraia todas as questões de múltipla escolha.
-           Se o enunciado possuir uma imagem, figura, gráfico ou tabela no meio do texto, insira o texto "[COLE A IMAGEM AQUI]" na exata posição onde ela deveria aparecer.
-           Retorne APENAS um array JSON. O formato de CADA questão deve ser estritamente este:
+          `Você é um assistente especialista em provas. Leia este PDF e extraia todas as questões de múltipla escolha seguindo rigorosamente estas regras:
+           1. LIMPEZA DO ENUNCIADO: Remova qualquer numeração ou identificador do início da questão (ex: "1)", "1.", "1ª)", "01 -", "Questão 1", etc.) e remova palavras soltas como "Alternativas:" no final do enunciado. Traga apenas o texto da questão.
+           2. LIMPEZA DAS ALTERNATIVAS: No objeto "opcoes", NÃO inclua a letra ou prefixo da alternativa no texto (ex: remova "A)", "a)", "(A)", "A -", "A.", etc.). O valor deve conter exclusivamente o texto da alternativa.
+           3. PRESERVAÇÃO DE QUEBRAS DE LINHA (HTML): Como o enunciado será exibido em um editor HTML (SunEditor), preserve todas as quebras de linha e parágrafos do texto original usando tags <br> ou <p>. Em questões com afirmativas em algarismos romanos (I, II, III, IV, V...) ou listas de itens, garanta obrigatoriamente uma quebra de linha (<br>) antes de cada item para que nunca fiquem aglomerados na mesma linha.
+           4. IMAGENS: Se o enunciado possuir uma imagem, figura, gráfico, tirinha ou tabela, insira o texto "[COLE A IMAGEM AQUI]" na exata posição onde ela deveria aparecer e defina "temImagem": true (caso contrário, use "temImagem": false).
+
+           Retorne APENAS um array JSON estritamente neste formato:
            [
              {
-               "enunciado": "Texto da pergunta com [COLE A IMAGEM AQUI] no local correto, se houver.",
-               "opcoes": { "A": "Opção 1", "B": "Opção 2", "C": "Opção 3", "D": "Opção 4" },
+               "enunciado": "Texto da pergunta formatado com <br> nas quebras de linha e [COLE A IMAGEM AQUI] se houver figura.",
+               "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
                "respostaCorreta": "A",
-               "temImagem": true
+               "temImagem": false
              }
-           ]
-           Use "temImagem": false se a questão for apenas texto sem figuras.`
+           ]`
         ],
         config: { responseMimeType: 'application/json' }
       });
