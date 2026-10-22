@@ -189,8 +189,12 @@ function Dashboard() {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
 
       const instrucaoMatematica = usarLatexIA
-        ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes ou expressões matemáticas no enunciado (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
-        : `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO TEXTO LIMPO): NÃO use LaTeX nem cifrões ($). Escreva funções, equações e expressões matemáticas como texto puro e limpo usando exclusivamente caracteres normais do teclado (ex: escreva "P(d) = 2d + 5" e NUNCA "𝑃 (𝑑) = 2𝑑 + 5" nem "$P(d) = 2d + 5$"). É proibido usar caracteres matemáticos Unicode itálicos/estilizados vindos da fonte do PDF (como 𝑃, 𝑑, 𝑥, 𝑦); converta todos para letras ASCII comuns (P, d, x, y).`;
+        ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes ou expressões matemáticas no enunciado (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA use cifrão duplo em valores monetários em reais: mantenha valores monetários como texto normal (ex: R$ 110,00). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
+        : `5. FÓRMULAS, SÍMBOLOS MONETÁRIOS E EXPOENTES (MODO TEXTO LIMPO):
+              - NÃO use código LaTeX ($$...$$).
+              - PRESERVE normalmente o símbolo monetário Real com cifrão (ex: "R$ 110,00", "R$ 5,00").
+              - Para potências e expoentes numéricos, NUNCA use circunflexo como "x^2" ou "10^3"; use SEMPRE os caracteres sobrescritos Unicode nativos (⁰, ¹, ², ³, ⁴, ⁵, ⁶, ⁷, ⁸, ⁹, ⁺, ⁻), escrevendo por exemplo "f(x) = ax² + bx + c", "x³", "m²", "10⁻³".
+              - Escreva funções, equações e variáveis usando letras ASCII normais do teclado (ex: "P(d) = 2d + 5" e NUNCA caracteres matemáticos itálicos de PDF como "𝑃 (𝑑) = 2𝑑 + 5").`;
 
       const response = await ai.models.generateContent({
         model: modeloSelecionado,

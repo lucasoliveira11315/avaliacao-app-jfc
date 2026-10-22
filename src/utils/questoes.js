@@ -24,12 +24,39 @@ export function normalizarCaracteresMatematicos(texto = '') {
   return texto.replace(/[\u{1D400}-\u{1D7FF}]/gu, (char) => char.normalize('NFKC'));
 }
 
-// Converte expressões LaTeX ($$...$$ ou $...$) para a estrutura HTML exata do plugin 'math' do SunEditor
+const MAPA_SOBRESCRITO = {
+  '0': '⁰',
+  '1': '¹',
+  '2': '²',
+  '3': '³',
+  '4': '⁴',
+  '5': '⁵',
+  '6': '⁶',
+  '7': '⁷',
+  '8': '⁸',
+  '9': '⁹',
+  '+': '⁺',
+  '-': '⁻'
+};
+
+// Converte notações de potência simples (ex: x^2, x^{2}, 10^-3) para caracteres sobrescritos Unicode (x², 10⁻³)
+export function converterExpoentesParaUnicode(texto = '') {
+  if (!texto || typeof texto !== 'string') return '';
+  return texto.replace(/\^\{?([+-]?\d+)\}?/g, (_, exp) =>
+    exp
+      .split('')
+      .map((ch) => MAPA_SOBRESCRITO[ch] || ch)
+      .join('')
+  );
+}
+
+// Converte expressões LaTeX ($$...$$) para a estrutura HTML exata do plugin 'math' do SunEditor.
+// Usa apenas $$...$$ (cifrão duplo) para nunca confundir o símbolo monetário R$ com LaTeX.
 export function converterLatexParaSunEditor(html = '') {
   if (!html || typeof html !== 'string') return '';
 
-  return html.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, formulaDupla, formulaSimples) => {
-    const expressao = (formulaDupla || formulaSimples || '').trim();
+  return html.replace(/\$\$([\s\S]+?)\$\$/g, (_, formulaDupla) => {
+    const expressao = (formulaDupla || '').trim();
     if (!expressao) return '';
 
     try {
@@ -63,15 +90,17 @@ export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
   if (usarLatex) {
     enunciadoProcessado = converterLatexParaSunEditor(enunciadoProcessado);
   } else {
-    // Caso a IA ainda coloque $...$ mesmo no modo texto limpo, remove os cifrões mantendo o texto
-    enunciadoProcessado = enunciadoProcessado.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, f1, f2) => (f1 || f2 || '').trim());
+    // No modo texto puro, remove apenas eventuais blocos $$...$$ e converte potências (x^2 -> x²)
+    enunciadoProcessado = enunciadoProcessado.replace(/\$\$([\s\S]+?)\$\$/g, (_, f1) => (f1 || '').trim());
+    enunciadoProcessado = converterExpoentesParaUnicode(enunciadoProcessado);
   }
 
   const opcoesLimpa = {};
   if (questao.opcoes && typeof questao.opcoes === 'object') {
     for (const [letra, valor] of Object.entries(questao.opcoes)) {
-      const textoNormalizado = normalizarCaracteresMatematicos(String(valor || ''));
-      opcoesLimpa[letra] = textoNormalizado.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, f1, f2) => (f1 || f2 || '').trim());
+      const textoNormalizado = normalizarCaracteresMatematicos(String(valor || ''))
+        .replace(/\$\$([\s\S]+?)\$\$/g, (_, f1) => (f1 || '').trim());
+      opcoesLimpa[letra] = converterExpoentesParaUnicode(textoNormalizado);
     }
   }
 
