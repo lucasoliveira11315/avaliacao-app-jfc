@@ -427,7 +427,8 @@ function Prova() {
       <style>{`
         * { box-sizing: border-box; }
         .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; overflow-x: hidden; color: #333; }
-        .quill-content img { max-width: 100%; height: auto; display: block; margin-top: 10px; border-radius: 4px; }
+        .quill-content figure, .quill-content .se-component, .quill-content .se-image-container { max-width: 100% !important; width: auto !important; height: auto !important; margin-left: 0 !important; margin-right: 0 !important; }
+        .quill-content img { max-width: 100% !important; height: auto !important; object-fit: contain; display: block; margin-top: 10px; border-radius: 4px; }
         .layout-prova { display: flex; gap: 20px; align-items: flex-start; max-width: 1200px; margin: 0 auto; position: relative; }
         .coluna-mapa { flex: 0 0 280px; background-color: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); position: sticky; top: 20px; }
         .coluna-questao { flex: 1; min-width: 0; background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
@@ -439,14 +440,14 @@ function Prova() {
         .botao-avancar { background-color: #4f46e5; color: white; }
         .botao-finalizar { background-color: #10b981; color: white; }
         @media (max-width: 768px) {
-          body { margin: 0; padding-bottom: 80px; }
-          .layout-prova { flex-direction: column; gap: 0; }
+          body { margin: 0; padding-bottom: 100px; }
+          .layout-prova { flex-direction: column; gap: 0; padding-bottom: 90px; }
           .coluna-mapa { flex: none; width: 100%; position: sticky; top: 0; z-index: 100; padding: 10px 15px; border-radius: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
           .grid-mapa { display: flex; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
           .grid-mapa button { flex: 0 0 40px; height: 40px; font-size: 14px; } 
           .legenda-mapa, .botao-enviar-mapa { display: none; }
           .titulo-mapa { font-size: 14px; margin-bottom: 8px !important; }
-          .coluna-questao { width: 100%; padding: 20px 15px; border-radius: 0; box-shadow: none; }
+          .coluna-questao { width: 100%; padding: 20px 15px 110px 15px; border-radius: 0; box-shadow: none; }
           .botoes-navegacao { position: fixed; bottom: 0; left: 0; width: 100%; background: white; padding: 15px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); z-index: 100; margin-top: 0 !important; border-top: none !important; }
           .botao-nav { padding: 14px; font-size: 16px; flex: 1; margin: 0 5px; min-width: auto; }
         }
