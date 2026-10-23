@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
-import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text } from '@mantine/core';
+import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text, ActionIcon, Modal, Box } from '@mantine/core';
+import { IconPencil } from '@tabler/icons-react';
 import SunEditorWrapper from './SunEditorWrapper';
-import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, formatarQuestaoParaBanco } from '../utils/questoes';
+import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, contemHtml, normalizarHtmlOpcao, formatarQuestaoParaBanco } from '../utils/questoes';
 
 function FormularioQuestao({
   questaoId = null, // Identificador único para callbacks estáveis em listas
@@ -42,6 +43,10 @@ function FormularioQuestao({
   const [avaliacaoIdSelecionada, setAvaliacaoIdSelecionada] = useState(avaliacaoId || '');
   const [statusManual, setStatusManual] = useState('');
   const [carregando, setCarregando] = useState(false);
+
+  // Controle do Modal do SunEditor para edição individual de alternativa
+  const [opcaoEmEdicao, setOpcaoEmEdicao] = useState(null);
+  const conteudoOpcaoModalRef = useRef('');
 
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -106,6 +111,18 @@ function FormularioQuestao({
     }));
   };
 
+  const abrirEditorOpcao = (letra) => {
+    conteudoOpcaoModalRef.current = dados.opcoes?.[letra] || '';
+    setOpcaoEmEdicao(letra);
+  };
+
+  const salvarEditorOpcao = () => {
+    if (!opcaoEmEdicao) return;
+    const htmlNormalizado = normalizarHtmlOpcao(conteudoOpcaoModalRef.current);
+    atualizarOpcao(opcaoEmEdicao, htmlNormalizado);
+    setOpcaoEmEdicao(null);
+  };
+
   const adicionarOpcao = () => {
     setDados((prev) => {
       const qtdAtual = Object.keys(prev.opcoes || {}).length;
@@ -156,6 +173,15 @@ function FormularioQuestao({
     const enunciadoAtual = enunciadoRef.current;
     if (htmlEstaVazio(enunciadoAtual)) {
       return alert('Digite o enunciado da questão.');
+    }
+
+    if (dados.tipo === 'multipla') {
+      const algumaOpcaoVazia = Object.entries(dados.opcoes || {}).some(([, val]) =>
+        htmlEstaVazio(String(val || ''))
+      );
+      if (algumaOpcaoVazia) {
+        return alert('Preencha todas as alternativas da questão.');
+      }
     }
 
     setStatusManual('Processando...');
@@ -224,6 +250,7 @@ function FormularioQuestao({
             </Text>
             {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
               const isCorreta = dados.respostaCorreta === letra;
+              const possuiHtmlOuLatex = contemHtml(opcaoTexto);
               return (
                 <Group key={letra} gap="xs">
                   <Badge
@@ -245,13 +272,53 @@ function FormularioQuestao({
                   >
                     {letra}
                   </Badge>
-                  <TextInput
-                    style={{ flex: 1 }}
-                    value={opcaoTexto}
-                    onChange={(e) => atualizarOpcao(letra, e.target.value)}
-                    placeholder={`Opção ${letra}`}
-                    required
-                  />
+
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="sm"
+                    type="button"
+                    onClick={() => abrirEditorOpcao(letra)}
+                    title={`Abrir editor completo (LaTeX / formatação) para a opção ${letra}`}
+                    aria-label={`Abrir editor completo para a opção ${letra}`}
+                  >
+                    <IconPencil size={16} stroke={1.8} />
+                  </ActionIcon>
+
+                  {possuiHtmlOuLatex ? (
+                    <Box
+                      onClick={() => abrirEditorOpcao(letra)}
+                      title={`Clique para editar a opção ${letra} no SunEditor`}
+                      style={{
+                        flex: 1,
+                        minHeight: '36px',
+                        padding: '6px 12px',
+                        border: '1px solid var(--mantine-color-default-border, #ced4da)',
+                        borderRadius: 'var(--mantine-radius-default, 4px)',
+                        backgroundColor: 'var(--mantine-color-body, #fff)',
+                        fontSize: 'var(--mantine-font-size-sm, 14px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                        overflowX: 'auto'
+                      }}
+                    >
+                      <div
+                        className="opcao-conteudo"
+                        style={{ width: '100%' }}
+                        dangerouslySetInnerHTML={{ __html: opcaoTexto }}
+                      />
+                    </Box>
+                  ) : (
+                    <TextInput
+                      style={{ flex: 1 }}
+                      value={opcaoTexto}
+                      onChange={(e) => atualizarOpcao(letra, e.target.value)}
+                      placeholder={`Opção ${letra}`}
+                      required
+                    />
+                  )}
+
                   <Button
                     color="red"
                     variant="subtle"
@@ -334,6 +401,44 @@ function FormularioQuestao({
           </Text>
         )}
       </Stack>
+
+      <Modal
+        opened={Boolean(opcaoEmEdicao)}
+        onClose={() => setOpcaoEmEdicao(null)}
+        title={opcaoEmEdicao ? `Editar Alternativa ${opcaoEmEdicao}` : 'Editar Alternativa'}
+        size="lg"
+        centered
+        trapFocus={false}
+      >
+        {opcaoEmEdicao && (
+          <Stack gap="md">
+            <SunEditorWrapper
+              key={`modal-opcao-${opcaoEmEdicao}`}
+              value={dados.opcoes?.[opcaoEmEdicao] || ''}
+              onChange={(novoHtml) => {
+                conteudoOpcaoModalRef.current = novoHtml;
+              }}
+              placeholder={`Digite o texto ou fórmula da alternativa ${opcaoEmEdicao}...`}
+            />
+            <Group justify="flex-end" gap="sm">
+              <Button
+                variant="default"
+                type="button"
+                onClick={() => setOpcaoEmEdicao(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                color="green"
+                type="button"
+                onClick={salvarEditorOpcao}
+              >
+                Concluir
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
     </form>
   );
 }

@@ -678,7 +678,7 @@ function Prova() {
                         <label key={letra} style={{ display: 'flex', alignItems: 'center', gap: '15px', padding: '16px', border: '2px solid', borderColor: isSelecionada ? '#4f46e5' : '#e5e7eb', borderRadius: '8px', cursor: 'pointer', backgroundColor: isSelecionada ? '#f5f7ff' : '#fff', transition: 'all 0.2s', wordBreak: 'break-word' }}>
                           <input type="radio" name={`questao-${questaoAtiva.id}`} value={letraOriginal} checked={isSelecionada} onChange={() => marcarResposta(questaoAtiva.id, letra)} style={{ transform: 'scale(1.4)', cursor: 'pointer', margin: 0, flexShrink: 0 }} />
                           <strong style={{ color: isSelecionada ? '#4f46e5' : '#4b5563', fontSize: '16px', whiteSpace: 'nowrap', flexShrink: 0 }}>{letra})</strong>
-                          <span style={{ color: '#111827', fontSize: '16px' }}>{texto}</span>
+                          <span className="quill-content opcao-conteudo" style={{ color: '#111827', fontSize: '16px' }} dangerouslySetInnerHTML={{ __html: texto }} />
                         </label>
                       );
                     })}

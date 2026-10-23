@@ -596,9 +596,9 @@ function BancoQuestoes() {
                               {Object.entries(q.opcoes || {}).map(([letra, texto]) => {
                                 const isCorreta = q.respostaCorreta === letra;
                                 return (
-                                  <div key={letra} style={{ padding: '10px', borderRadius: '4px', border: '1px solid', borderColor: isCorreta ? '#34d399' : '#e5e7eb', backgroundColor: isCorreta ? '#ecfdf5' : '#fff', display: 'flex', gap: '10px' }}>
+                                  <div key={letra} style={{ padding: '10px', borderRadius: '4px', border: '1px solid', borderColor: isCorreta ? '#34d399' : '#e5e7eb', backgroundColor: isCorreta ? '#ecfdf5' : '#fff', display: 'flex', alignItems: 'center', gap: '10px' }}>
                                     <strong style={{ color: isCorreta ? '#059669' : '#374151' }}>{letra})</strong>
-                                    <span style={{ color: isCorreta ? '#065f46' : '#111827' }}>{texto}</span>
+                                    <span className="quill-content opcao-conteudo" style={{ color: isCorreta ? '#065f46' : '#111827', flex: 1 }} dangerouslySetInnerHTML={{ __html: texto }} />
                                     {isCorreta && <span style={{ marginLeft: 'auto' }}>✅</span>}
                                   </div>
                                 );

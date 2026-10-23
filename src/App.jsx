@@ -1,8 +1,9 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { MantineProvider, createTheme } from '@mantine/core';
 
-// Estilos globais obrigatórios do Mantine
+// Estilos globais obrigatórios do Mantine e do KaTeX (fórmulas matemáticas)
 import '@mantine/core/styles.css';
+import 'katex/dist/katex.min.css';
 
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';

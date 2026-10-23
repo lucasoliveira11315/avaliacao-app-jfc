@@ -68,3 +68,17 @@
   font-size: 14px !important;
   padding: 10px 12px !important;
 }
+
+/* Garante que o popup de fórmulas (math) e imagens do SunEditor não seja cortado dentro de um Modal */
+.sun-editor .se-dialog {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+}
+
+/* Remove margens verticais de parágrafos dentro da exibição de alternativas */
+.opcao-conteudo p {
+  margin: 0 !important;
+}

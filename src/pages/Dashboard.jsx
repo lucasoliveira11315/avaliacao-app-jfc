@@ -189,7 +189,7 @@ function Dashboard() {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
 
       const instrucaoMatematica = usarLatexIA
-        ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes ou expressões matemáticas no enunciado (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA use cifrão duplo em valores monetários em reais: mantenha valores monetários como texto normal (ex: R$ 110,00). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
+        ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes, potências ou expressões matemáticas tanto no enunciado quanto nas alternativas ("opcoes") (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA use cifrão duplo em valores monetários em reais: mantenha valores monetários como texto normal (ex: R$ 110,00). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
         : `5. FÓRMULAS, SÍMBOLOS MONETÁRIOS E EXPOENTES (MODO TEXTO LIMPO):
               - NÃO use código LaTeX ($$...$$).
               - PRESERVE normalmente o símbolo monetário Real com cifrão (ex: "R$ 110,00", "R$ 5,00").

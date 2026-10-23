@@ -327,7 +327,7 @@ export default function RelatorioSubmissao({
                       return (
                         <div key={letra} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', borderRadius: '6px', border: `1px solid ${borderColor}`, backgroundColor: bgColor, fontSize: '15px' }}>
                           <strong>{letra})</strong>
-                          <span>{texto}</span>
+                          <span className="quill-content opcao-conteudo" style={{ flex: 1 }} dangerouslySetInnerHTML={{ __html: texto }} />
                           {badge}
                         </div>
                       );

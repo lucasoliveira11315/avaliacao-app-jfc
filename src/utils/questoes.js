@@ -15,7 +15,38 @@ export const ESTADO_INICIAL_QUESTAO = {
   espelhoResposta: ''
 };
 
-export const htmlEstaVazio = (html = '') => !html.replace(/<[^>]*>|&nbsp;/g, '').trim(); // Remove tags vazias do SunEditor
+export const htmlEstaVazio = (html = '') =>
+  !/<(img|table|iframe)/i.test(html) && !html.replace(/<[^>]*>|&nbsp;/g, '').trim(); // Remove tags vazias do SunEditor
+
+// Verifica se um texto possui marcação HTML ou fórmulas renderizadas (KaTeX/SunEditor)
+export const contemHtml = (texto = '') => typeof texto === 'string' && /<[a-z][\s\S]*>/i.test(texto);
+
+// Limpa o HTML retornado pelo SunEditor ao editar uma alternativa:
+// - Remove a tag <p>...</p> externa única para manter alinhamento inline na alternativa
+// - Se não houver formatação HTML nem LaTeX, devolve texto puro limpo para o TextInput
+export function normalizarHtmlOpcao(html = '') {
+  if (!html || typeof html !== 'string') return '';
+  let limpo = html.trim();
+
+  if (htmlEstaVazio(limpo)) return '';
+
+  // Se o SunEditor envolveu tudo em um único <p>...</p> sem outros parágrafos, remove o <p> externo
+  const matchUnicoParagrafo = limpo.match(/^<p>([\s\S]*?)<\/p>$/i);
+  if (matchUnicoParagrafo && !/<\/p>/i.test(matchUnicoParagrafo[1])) {
+    limpo = matchUnicoParagrafo[1].trim();
+  }
+
+  if (/^(<br\s*\/?>|\s|&nbsp;)*$/i.test(limpo)) return '';
+
+  // Se não restou nenhuma tag HTML (apenas texto simples), decodifica entidades HTML básicas
+  if (!contemHtml(limpo)) {
+    const txt = document.createElement('textarea');
+    txt.innerHTML = limpo.replace(/&nbsp;/gi, ' ');
+    return txt.value.trim();
+  }
+
+  return limpo;
+}
 
 // Converte caracteres matemáticos estilizados de PDFs (ex: "𝑃 (𝑑)", "𝑥", "𝑦" do bloco Unicode U+1D400..U+1D7FF)
 // para letras e números ASCII normais ("P (d)", "x", "y"), sem afetar acentos do português.
@@ -98,9 +129,14 @@ export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
   const opcoesLimpa = {};
   if (questao.opcoes && typeof questao.opcoes === 'object') {
     for (const [letra, valor] of Object.entries(questao.opcoes)) {
-      const textoNormalizado = normalizarCaracteresMatematicos(String(valor || ''))
-        .replace(/\$\$([\s\S]+?)\$\$/g, (_, f1) => (f1 || '').trim());
-      opcoesLimpa[letra] = converterExpoentesParaUnicode(textoNormalizado);
+      let textoOpcao = normalizarCaracteresMatematicos(String(valor || ''));
+      if (usarLatex) {
+        textoOpcao = converterLatexParaSunEditor(textoOpcao);
+      } else {
+        textoOpcao = textoOpcao.replace(/\$\$([\s\S]+?)\$\$/g, (_, f1) => (f1 || '').trim());
+        textoOpcao = converterExpoentesParaUnicode(textoOpcao);
+      }
+      opcoesLimpa[letra] = textoOpcao;
     }
   }
 
