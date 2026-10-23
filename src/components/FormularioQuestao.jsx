@@ -4,7 +4,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text, ActionIcon, Modal, Box } from '@mantine/core';
 import { IconPencil } from '@tabler/icons-react';
 import SunEditorWrapper from './SunEditorWrapper';
-import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, contemHtml, normalizarHtmlOpcao, formatarQuestaoParaBanco } from '../utils/questoes';
+import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, contemHtml, normalizarHtmlOpcao, converterLatexParaSunEditor, formatarQuestaoParaBanco } from '../utils/questoes';
 
 function FormularioQuestao({
   questaoId = null, // Identificador único para callbacks estáveis em listas
@@ -112,7 +112,12 @@ function FormularioQuestao({
   };
 
   const abrirEditorOpcao = (letra) => {
-    conteudoOpcaoModalRef.current = dados.opcoes?.[letra] || '';
+    const valorAtual = dados.opcoes?.[letra] || '';
+    const valorConvertido = converterLatexParaSunEditor(valorAtual);
+    conteudoOpcaoModalRef.current = valorConvertido;
+    if (valorConvertido !== valorAtual) {
+      atualizarOpcao(letra, valorConvertido);
+    }
     setOpcaoEmEdicao(letra);
   };
 
@@ -314,6 +319,12 @@ function FormularioQuestao({
                       style={{ flex: 1 }}
                       value={opcaoTexto}
                       onChange={(e) => atualizarOpcao(letra, e.target.value)}
+                      onBlur={() => {
+                        const convertido = converterLatexParaSunEditor(opcaoTexto);
+                        if (convertido !== opcaoTexto) {
+                          atualizarOpcao(letra, convertido);
+                        }
+                      }}
                       placeholder={`Opção ${letra}`}
                       required
                     />

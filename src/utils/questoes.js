@@ -38,6 +38,9 @@ export function normalizarHtmlOpcao(html = '') {
 
   if (/^(<br\s*\/?>|\s|&nbsp;)*$/i.test(limpo)) return '';
 
+  // Converte eventuais expressões $...$ ou $$...$$ digitadas diretamente no editor
+  limpo = converterLatexParaSunEditor(limpo);
+
   // Se não restou nenhuma tag HTML (apenas texto simples), decodifica entidades HTML básicas
   if (!contemHtml(limpo)) {
     const txt = document.createElement('textarea');
@@ -81,37 +84,73 @@ export function converterExpoentesParaUnicode(texto = '') {
   );
 }
 
-// Converte expressões LaTeX ($$...$$) para a estrutura HTML exata do plugin 'math' do SunEditor.
-// Usa apenas $$...$$ (cifrão duplo) para nunca confundir o símbolo monetário R$ com LaTeX.
+// Renderiza uma expressão LaTeX isolada na estrutura HTML exata do plugin 'math' do SunEditor.
+function renderizarExpressaoKatex(expressaoRaw = '') {
+  const expressao = (expressaoRaw || '').trim();
+  if (!expressao) return '';
+
+  try {
+    const katexRenderizado = katex.renderToString(expressao, {
+      throwOnError: false,
+      displayMode: true
+    });
+
+    // Extrai apenas o miolo da tag .katex (como o próprio SunEditor faz internamente)
+    const containerTemp = document.createElement('div');
+    containerTemp.innerHTML = katexRenderizado;
+    const mioloKatex = containerTemp.querySelector('.katex')?.innerHTML || katexRenderizado;
+
+    const expEscapada = expressao
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    return `<span class="__se__katex katex" contenteditable="false" data-exp="${expEscapada}" data-font-size="1em" style="font-size: 1em;">${mioloKatex}</span>`;
+  } catch {
+    return expressao;
+  }
+}
+
+// Converte expressões LaTeX ($$...$$, $...$, \[...\], \(...\)) para a estrutura HTML do SunEditor,
+// protegendo símbolos monetários (como R$ 110,00 ou US$ 50) para nunca confundi-los com LaTeX.
 export function converterLatexParaSunEditor(html = '') {
   if (!html || typeof html !== 'string') return '';
 
-  return html.replace(/\$\$([\s\S]+?)\$\$/g, (_, formulaDupla) => {
-    const expressao = (formulaDupla || '').trim();
-    if (!expressao) return '';
+  const TOKEN_MOEDA = '\u0000MOEDA_CIFRAO\u0000';
+  // Protege R$, US$, C$, etc. antes de procurar delimitadores $...$
+  let processado = html.replace(/\b(R|US|U\$S|C)\s*\$/gi, `$1${TOKEN_MOEDA}`);
 
-    try {
-      const katexRenderizado = katex.renderToString(expressao, {
-        throwOnError: false,
-        displayMode: true
-      });
+  // 1. Converte blocos com cifrão duplo: $$...$$
+  processado = processado.replace(/\$\$([\s\S]+?)\$\$/g, (_, formula) =>
+    renderizarExpressaoKatex(formula)
+  );
 
-      // Extrai apenas o miolo da tag .katex (como o próprio SunEditor faz internamente)
-      const containerTemp = document.createElement('div');
-      containerTemp.innerHTML = katexRenderizado;
-      const mioloKatex = containerTemp.querySelector('.katex')?.innerHTML || katexRenderizado;
+  // 2. Converte delimitadores LaTeX \[...\] e \(...\) caso a IA os utilize
+  processado = processado.replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) =>
+    renderizarExpressaoKatex(formula)
+  );
+  processado = processado.replace(/\\\(([\s\S]+?)\\\)/g, (_, formula) =>
+    renderizarExpressaoKatex(formula)
+  );
 
-      const expEscapada = expressao
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+  // 3. Converte expressões com cifrão simples: $...$ (muito comum em alternativas geradas pela IA)
+  processado = processado.replace(/\$(?!\s*\d+[.,]\d+)([^\n$]+?)\$/g, (_, formula) =>
+    renderizarExpressaoKatex(formula)
+  );
 
-      return `<span class="__se__katex katex" contenteditable="false" data-exp="${expEscapada}" data-font-size="1em" style="font-size: 1em;">${mioloKatex}</span>`;
-    } catch {
-      return expressao;
-    }
-  });
+  return processado.replaceAll(TOKEN_MOEDA, '$');
+}
+
+// Remove delimitadores LaTeX ($$...$$ ou $...$) no modo Texto Limpo, preservando R$
+function removerDelimitadoresLatex(texto = '') {
+  if (!texto || typeof texto !== 'string') return '';
+  const TOKEN_MOEDA = '\u0000MOEDA_CIFRAO\u0000';
+  let processado = texto.replace(/\b(R|US|U\$S|C)\s*\$/gi, `$1${TOKEN_MOEDA}`);
+  processado = processado.replace(/\$\$([\s\S]+?)\$\$/g, (_, f) => (f || '').trim());
+  processado = processado.replace(/\$(?!\s*\d+[.,]\d+)([^\n$]+?)\$/g, (_, f) => (f || '').trim());
+  processado = processado.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1/$2');
+  return processado.replaceAll(TOKEN_MOEDA, '$');
 }
 
 // Normaliza e formata uma questão recém-extraída pela IA de acordo com o modo escolhido (LaTeX ou Texto Limpo)
@@ -121,8 +160,8 @@ export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
   if (usarLatex) {
     enunciadoProcessado = converterLatexParaSunEditor(enunciadoProcessado);
   } else {
-    // No modo texto puro, remove apenas eventuais blocos $$...$$ e converte potências (x^2 -> x²)
-    enunciadoProcessado = enunciadoProcessado.replace(/\$\$([\s\S]+?)\$\$/g, (_, f1) => (f1 || '').trim());
+    // No modo texto puro, remove eventuais blocos $$...$$ / $...$ e converte potências (x^2 -> x²)
+    enunciadoProcessado = removerDelimitadoresLatex(enunciadoProcessado);
     enunciadoProcessado = converterExpoentesParaUnicode(enunciadoProcessado);
   }
 
@@ -133,7 +172,7 @@ export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
       if (usarLatex) {
         textoOpcao = converterLatexParaSunEditor(textoOpcao);
       } else {
-        textoOpcao = textoOpcao.replace(/\$\$([\s\S]+?)\$\$/g, (_, f1) => (f1 || '').trim());
+        textoOpcao = removerDelimitadoresLatex(textoOpcao);
         textoOpcao = converterExpoentesParaUnicode(textoOpcao);
       }
       opcoesLimpa[letra] = textoOpcao;
