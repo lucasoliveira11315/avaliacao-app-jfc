@@ -23,3 +23,12 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Firebase cache
+.firebase/
+
+  
+
+  
+
+  
