@@ -179,9 +179,18 @@ export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
     }
   }
 
+  const paginaPdf = Number(questao.paginaPdf || questao.paginaImagem || questao.imagens?.[0]?.pagina) || 1;
+  const imagensIA = Array.isArray(questao.imagens)
+    ? questao.imagens
+    : Array.isArray(questao.imagensIA)
+      ? questao.imagensIA
+      : [];
+
   return {
     ...ESTADO_INICIAL_QUESTAO,
     ...questao,
+    paginaPdf,
+    imagensIA,
     enunciado: enunciadoProcessado,
     opcoes: Object.keys(opcoesLimpa).length > 0 ? opcoesLimpa : { ...ESTADO_INICIAL_QUESTAO.opcoes }
   };
@@ -194,11 +203,18 @@ export function formatarQuestaoParaBanco(
   { professorId, avaliacaoId = null, avaliacaoNome = null, origem = 'manual', dataCriacao = new Date() }
 ) {
   const isDiscursiva = dados.tipo === 'discursiva';
-  // Remove propriedades temporárias de controle da UI (como id local, temImagem, esFormularioManual)
+  // Remove propriedades temporárias de controle da UI (como id local, temImagem, metadados de recorte do PDF)
   const camposQuestao = { ...dados };
   delete camposQuestao.id;
   delete camposQuestao.temImagem;
   delete camposQuestao.esFormularioManual;
+  delete camposQuestao.imagens;
+  delete camposQuestao.imagensIA;
+  delete camposQuestao.boxImagem;
+  delete camposQuestao.paginaImagem;
+  delete camposQuestao.paginaPdf;
+  delete camposQuestao.imagensRecortadasCount;
+  delete camposQuestao.versaoImagem;
 
   return {
     ...camposQuestao,
