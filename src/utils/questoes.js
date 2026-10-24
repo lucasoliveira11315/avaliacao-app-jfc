@@ -16,7 +16,7 @@ export const ESTADO_INICIAL_QUESTAO = {
 };
 
 export const htmlEstaVazio = (html = '') =>
-  !/<(img|table|iframe)/i.test(html) && !html.replace(/<[^>]*>|&nbsp;/g, '').trim(); // Remove tags vazias do SunEditor
+  !/<(img|table|iframe)/i.test(html) && !html.replace(/<[^>]*>|&nbsp;|&#8203;|\u200B/g, '').trim(); // Remove tags vazias do SunEditor
 
 // Verifica se um texto possui marcação HTML ou fórmulas renderizadas (KaTeX/SunEditor)
 export const contemHtml = (texto = '') => typeof texto === 'string' && /<[a-z][\s\S]*>/i.test(texto);
@@ -26,7 +26,7 @@ export const contemHtml = (texto = '') => typeof texto === 'string' && /<[a-z][\
 // - Se não houver formatação HTML nem LaTeX, devolve texto puro limpo para o TextInput
 export function normalizarHtmlOpcao(html = '') {
   if (!html || typeof html !== 'string') return '';
-  let limpo = html.trim();
+  let limpo = html.replace(/\u200B|&#8203;/g, '').trim();
 
   if (htmlEstaVazio(limpo)) return '';
 

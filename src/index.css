@@ -7,7 +7,7 @@
   border-radius: var(--mantine-radius-sm) !important;
   font-family: var(--mantine-font-family) !important;
   background-color: var(--mantine-color-white) !important;
-  overflow: hidden;
+  overflow: visible !important;
   transition: border-color 100ms ease;
 }
 
@@ -21,6 +21,8 @@
   background-color: var(--mantine-color-gray-0) !important;
   outline: none !important;
   border-bottom: 1px solid var(--mantine-color-gray-3) !important;
+  border-top-left-radius: var(--mantine-radius-sm) !important;
+  border-top-right-radius: var(--mantine-radius-sm) !important;
   padding: 4px 6px !important;
 }
 
@@ -76,6 +78,21 @@
   left: 0 !important;
   width: 100vw !important;
   height: 100vh !important;
+}
+
+/* Destaque visual para indicar que fórmulas KaTeX dentro do SunEditor são clicáveis para edição */
+.sun-editor-editable .__se__katex,
+.sun-editor-editable .katex[data-exp] {
+  cursor: pointer !important;
+  padding: 2px 4px !important;
+  border-radius: 4px !important;
+  transition: background-color 120ms ease, outline 120ms ease;
+}
+
+.sun-editor-editable .__se__katex:hover,
+.sun-editor-editable .katex[data-exp]:hover {
+  background-color: rgba(79, 70, 229, 0.08) !important;
+  outline: 1px dashed rgba(79, 70, 229, 0.45) !important;
 }
 
 /* Remove margens verticais de parágrafos dentro da exibição de alternativas */

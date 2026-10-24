@@ -226,9 +226,10 @@ function FormularioQuestao({
   };
 
   return (
-    <form onSubmit={salvarQuestao}>
-      <Stack gap="sm">
-        {titulo && <Title order={2} size="h4" mb="xs">{titulo}</Title>}
+    <>
+      <form onSubmit={salvarQuestao}>
+        <Stack gap="sm">
+          {titulo && <Title order={2} size="h4" mb="xs">{titulo}</Title>}
 
         <Radio.Group
           value={dados.tipo}
@@ -412,6 +413,7 @@ function FormularioQuestao({
           </Text>
         )}
       </Stack>
+      </form>
 
       <Modal
         opened={Boolean(opcaoEmEdicao)}
@@ -423,6 +425,9 @@ function FormularioQuestao({
       >
         {opcaoEmEdicao && (
           <Stack gap="md">
+            <Text size="xs" c="dimmed">
+              Dica: clique sobre uma fórmula matemática para editá-la ou excluí-la, ou digite normalmente ao lado dela.
+            </Text>
             <SunEditorWrapper
               key={`modal-opcao-${opcaoEmEdicao}`}
               value={dados.opcoes?.[opcaoEmEdicao] || ''}
@@ -450,7 +455,7 @@ function FormularioQuestao({
           </Stack>
         )}
       </Modal>
-    </form>
+    </>
   );
 }
 
