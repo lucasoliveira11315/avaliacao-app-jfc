@@ -10,8 +10,28 @@ const LARGURA_MAXIMA_IMAGEM = 900;
  */
 export async function carregarDocumentoPdf(arquivoPdf) {
   const arrayBuffer = await arquivoPdf.arrayBuffer();
-  const tarefaCarregamento = pdfjsLib.getDocument({ data: arrayBuffer });
+  const dados = new Uint8Array(arrayBuffer);
+  const tarefaCarregamento = pdfjsLib.getDocument({ data: dados });
   return await tarefaCarregamento.promise;
+}
+
+/**
+ * Finaliza com segurança uma instância de documento do pdfjs-dist (compatível com v4/v5/v6).
+ * Nunca lança exceção síncrona nem rejeição não tratada.
+ */
+export async function destruirDocumentoPdf(pdfDoc) {
+  if (!pdfDoc) return;
+  try {
+    if (typeof pdfDoc.destroy === 'function') {
+      await pdfDoc.destroy();
+    } else if (pdfDoc.loadingTask && typeof pdfDoc.loadingTask.destroy === 'function') {
+      await pdfDoc.loadingTask.destroy();
+    } else if (typeof pdfDoc.cleanup === 'function') {
+      await pdfDoc.cleanup();
+    }
+  } catch {
+    // Ignora eventuais erros de encerramento do worker em segundo plano
+  }
 }
 
 /**
@@ -28,16 +48,18 @@ export async function renderizarPaginaEmCanvas(pdfDoc, numeroPagina = 1, escala 
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
 
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  await pagina.render({
+  const tarefaRender = pagina.render({
     canvasContext: ctx,
     canvas,
     viewport,
     background: '#ffffff'
-  }).promise;
+  });
+
+  await tarefaRender.promise;
 
   return {
     canvas,
@@ -49,10 +71,176 @@ export async function renderizarPaginaEmCanvas(pdfDoc, numeroPagina = 1, escala 
 }
 
 /**
+ * Remove excesso de bordas totalmente brancas ao redor de um canvas recortado,
+ * mantendo um respiro uniforme (margemPx) e verificando se a imagem não está em branco.
+ */
+function apararMargensBrancas(canvas, margemPx = 12) {
+  const larg = canvas.width;
+  const alt = canvas.height;
+  if (larg <= 8 || alt <= 8) return canvas;
+
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  const { data } = ctx.getImageData(0, 0, larg, alt);
+  const limiarBranco = 246;
+
+  let minX = larg;
+  let minY = alt;
+  let maxX = -1;
+  let maxY = -1;
+  let pixelsEscuros = 0;
+
+  for (let y = 0; y < alt; y++) {
+    const offsetLinha = y * larg * 4;
+    for (let x = 0; x < larg; x++) {
+      const idx = offsetLinha + x * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      if (r < limiarBranco || g < limiarBranco || b < limiarBranco) {
+        pixelsEscuros++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  // Se praticamente não há pixels visíveis na região recortada, retorna null
+  if (pixelsEscuros < 25 || maxX <= minX || maxY <= minY) {
+    return null;
+  }
+
+  const x1 = Math.max(0, minX - margemPx);
+  const y1 = Math.max(0, minY - margemPx);
+  const x2 = Math.min(larg, maxX + 1 + margemPx);
+  const y2 = Math.min(alt, maxY + 1 + margemPx);
+
+  const novaLarg = x2 - x1;
+  const novaAlt = y2 - y1;
+
+  if (novaLarg <= 4 || novaAlt <= 4) return canvas;
+
+  const canvasAparado = document.createElement('canvas');
+  canvasAparado.width = novaLarg;
+  canvasAparado.height = novaAlt;
+  const ctxAparado = canvasAparado.getContext('2d', { alpha: false });
+  ctxAparado.fillStyle = '#ffffff';
+  ctxAparado.fillRect(0, 0, novaLarg, novaAlt);
+  ctxAparado.drawImage(canvas, x1, y1, novaLarg, novaAlt, 0, 0, novaLarg, novaAlt);
+
+  return canvasAparado;
+}
+
+/**
+ * Caso a caixa estimada pela IA tenha cortado a borda da figura (linha superior ou inferior
+ * ainda contém traços escuros), expande suavemente até encontrar o espaço em branco entre a figura e o texto.
+ */
+function ajustarCaixaAoConteudo(canvasPagina, caixaInicial) {
+  const largPag = canvasPagina.width;
+  const altPag = canvasPagina.height;
+  let { x1, y1, x2, y2 } = caixaInicial;
+
+  const ctx = canvasPagina.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return caixaInicial;
+
+  const maxExpansaoY = Math.round(altPag * 0.045);
+  const maxExpansaoX = Math.round(largPag * 0.04);
+  const limiarBranco = 244;
+
+  const xIniBusca = Math.max(0, Math.round(x1));
+  const xFimBusca = Math.min(largPag - 1, Math.round(x2));
+  const largBusca = Math.max(1, xFimBusca - xIniBusca);
+
+  const imagemDados = ctx.getImageData(0, 0, largPag, altPag).data;
+
+  const linhaEhBranca = (y) => {
+    if (y < 0 || y >= altPag) return true;
+    const offset = y * largPag * 4;
+    let escuros = 0;
+    for (let x = xIniBusca; x <= xFimBusca; x += 2) {
+      const i = offset + x * 4;
+      if (imagemDados[i] < limiarBranco || imagemDados[i + 1] < limiarBranco || imagemDados[i + 2] < limiarBranco) {
+        escuros++;
+        if (escuros > 2) return false;
+      }
+    }
+    return true;
+  };
+
+  // Se o topo (y1) está cortando pixels não-brancos, sobe até achar uma linha em branco (respiro)
+  let yTopo = Math.round(y1);
+  if (!linhaEhBranca(yTopo)) {
+    for (let passo = 1; passo <= maxExpansaoY; passo++) {
+      if (linhaEhBranca(yTopo - passo)) {
+        y1 = Math.max(0, yTopo - passo);
+        break;
+      }
+    }
+  }
+
+  // Se a base (y2) está cortando pixels não-brancos, desce até achar uma linha em branco
+  let yBase = Math.round(y2);
+  if (!linhaEhBranca(yBase)) {
+    for (let passo = 1; passo <= maxExpansaoY; passo++) {
+      if (linhaEhBranca(yBase + passo)) {
+        y2 = Math.min(altPag, yBase + passo);
+        break;
+      }
+    }
+  }
+
+  const yIniBusca = Math.max(0, Math.round(y1));
+  const yFimBusca = Math.min(altPag - 1, Math.round(y2));
+
+  const colunaEhBranca = (x) => {
+    if (x < 0 || x >= largPag || largBusca <= 0) return true;
+    let escuros = 0;
+    for (let y = yIniBusca; y <= yFimBusca; y += 2) {
+      const i = (y * largPag + x) * 4;
+      if (imagemDados[i] < limiarBranco || imagemDados[i + 1] < limiarBranco || imagemDados[i + 2] < limiarBranco) {
+        escuros++;
+        if (escuros > 2) return false;
+      }
+    }
+    return true;
+  };
+
+  let xEsq = Math.round(x1);
+  if (!colunaEhBranca(xEsq)) {
+    for (let passo = 1; passo <= maxExpansaoX; passo++) {
+      if (colunaEhBranca(xEsq - passo)) {
+        x1 = Math.max(0, xEsq - passo);
+        break;
+      }
+    }
+  }
+
+  let xDir = Math.round(x2);
+  if (!colunaEhBranca(xDir)) {
+    for (let passo = 1; passo <= maxExpansaoX; passo++) {
+      if (colunaEhBranca(xDir + passo)) {
+        x2 = Math.min(largPag, xDir + passo);
+        break;
+      }
+    }
+  }
+
+  return { x1, y1, x2, y2 };
+}
+
+/**
  * Recorta uma região em pixels { x, y, largura, altura } de um canvas de origem
  * e retorna um Data URL JPEG otimizado para armazenamento no Firestore.
  */
-export function recortarRegiaoPixels(canvasOrigem, { x, y, largura, altura }, qualidade = 0.88) {
+export function recortarRegiaoPixels(
+  canvasOrigem,
+  { x, y, largura, altura },
+  qualidade = 0.88,
+  apararBordas = false
+) {
   if (!canvasOrigem || largura <= 4 || altura <= 4) return null;
 
   const xSeguro = Math.max(0, Math.round(x));
@@ -62,42 +250,123 @@ export function recortarRegiaoPixels(canvasOrigem, { x, y, largura, altura }, qu
 
   if (largSegura <= 4 || altSegura <= 4) return null;
 
+  const canvasBruto = document.createElement('canvas');
+  canvasBruto.width = largSegura;
+  canvasBruto.height = altSegura;
+  const ctxBruto = canvasBruto.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctxBruto.fillStyle = '#ffffff';
+  ctxBruto.fillRect(0, 0, largSegura, altSegura);
+  ctxBruto.drawImage(canvasOrigem, xSeguro, ySeguro, largSegura, altSegura, 0, 0, largSegura, altSegura);
+
+  const canvasBase = apararBordas ? apararMargensBrancas(canvasBruto, 12) : canvasBruto;
+  if (!canvasBase) return null;
+
   // Redimensiona proporcionalmente caso ultrapasse a largura máxima recomendada
-  const fatorEscala = largSegura > LARGURA_MAXIMA_IMAGEM ? LARGURA_MAXIMA_IMAGEM / largSegura : 1;
-  const largFinal = Math.max(1, Math.round(largSegura * fatorEscala));
-  const altFinal = Math.max(1, Math.round(altSegura * fatorEscala));
+  const fatorEscala = canvasBase.width > LARGURA_MAXIMA_IMAGEM ? LARGURA_MAXIMA_IMAGEM / canvasBase.width : 1;
+  if (fatorEscala >= 1) {
+    return canvasBase.toDataURL('image/jpeg', qualidade);
+  }
 
-  const canvasRecorte = document.createElement('canvas');
-  canvasRecorte.width = largFinal;
-  canvasRecorte.height = altFinal;
+  const largFinal = Math.max(1, Math.round(canvasBase.width * fatorEscala));
+  const altFinal = Math.max(1, Math.round(canvasBase.height * fatorEscala));
 
-  const ctx = canvasRecorte.getContext('2d', { alpha: false });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, largFinal, altFinal);
+  const canvasFinal = document.createElement('canvas');
+  canvasFinal.width = largFinal;
+  canvasFinal.height = altFinal;
+  const ctxFinal = canvasFinal.getContext('2d', { alpha: false });
+  ctxFinal.fillStyle = '#ffffff';
+  ctxFinal.fillRect(0, 0, largFinal, altFinal);
+  ctxFinal.drawImage(canvasBase, 0, 0, canvasBase.width, canvasBase.height, 0, 0, largFinal, altFinal);
 
-  ctx.drawImage(
-    canvasOrigem,
-    xSeguro,
-    ySeguro,
-    largSegura,
-    altSegura,
-    0,
-    0,
-    largFinal,
-    altFinal
-  );
+  return canvasFinal.toDataURL('image/jpeg', qualidade);
+}
 
-  return canvasRecorte.toDataURL('image/jpeg', qualidade);
+/**
+ * Normaliza diferentes formatos de coordenadas retornados por modelos de IA
+ * (array [ymin, xmin, ymax, xmax], objeto {ymin, xmin, ymax, xmax}, string, etc.)
+ */
+function normalizarBox2d(entrada) {
+  if (!entrada) return null;
+
+  if (typeof entrada === 'string') {
+    const numeros = entrada.match(/-?\d+(?:\.\d+)?/g);
+    if (numeros && numeros.length >= 4) {
+      return numeros.slice(0, 4).map(Number);
+    }
+    return null;
+  }
+
+  if (Array.isArray(entrada)) {
+    if (entrada.length >= 4 && entrada.slice(0, 4).every((v) => !Number.isNaN(Number(v)))) {
+      return entrada.slice(0, 4).map(Number);
+    }
+    return null;
+  }
+
+  if (typeof entrada === 'object') {
+    if ('ymin' in entrada && 'xmin' in entrada && 'ymax' in entrada && 'xmax' in entrada) {
+      return [Number(entrada.ymin), Number(entrada.xmin), Number(entrada.ymax), Number(entrada.xmax)];
+    }
+    if ('top' in entrada && 'left' in entrada && 'bottom' in entrada && 'right' in entrada) {
+      return [Number(entrada.top), Number(entrada.left), Number(entrada.bottom), Number(entrada.right)];
+    }
+    const subBox = entrada.box_2d || entrada.box2d || entrada.bbox || entrada.box || entrada.coordenadas;
+    if (subBox) return normalizarBox2d(subBox);
+  }
+
+  return null;
+}
+
+/**
+ * Extrai a lista de figuras [{ pagina, box_2d }] de um objeto de questão vindo da IA,
+ * tolerando variações de estrutura de modelos leves (como gemini-flash-lite).
+ */
+function extrairListaCaixasDaQuestao(q) {
+  const paginaPadrao = Number(q.paginaPdf || q.paginaImagem || q.pagina) || 1;
+  const resultado = [];
+
+  const fontesCandidatas = [
+    ...(Array.isArray(q.imagensIA) ? q.imagensIA : []),
+    ...(Array.isArray(q.imagens) ? q.imagens : [])
+  ];
+
+  // Evita duplicar se q.imagensIA e q.imagens apontarem para a mesma referência
+  const candidatosUnicos = Array.isArray(q.imagensIA) && q.imagensIA.length > 0
+    ? q.imagensIA
+    : Array.isArray(q.imagens) && q.imagens.length > 0
+      ? q.imagens
+      : fontesCandidatas;
+
+  for (const item of candidatosUnicos) {
+    if (!item) continue;
+    // Caso a IA tenha retornado diretamente [[ymin, xmin, ymax, xmax]]
+    const boxDireto = normalizarBox2d(item);
+    if (boxDireto) {
+      const pagItem = (typeof item === 'object' && !Array.isArray(item) && Number(item.pagina || item.page)) || paginaPadrao;
+      resultado.push({ pagina: pagItem, box_2d: boxDireto });
+    }
+  }
+
+  // Fallback: caso a IA tenha colocado box_2d / boxImagem diretamente na raiz da questão
+  if (resultado.length === 0) {
+    const boxRaiz = normalizarBox2d(q.box_2d || q.box2d || q.boxImagem || q.bbox || q.coordenadas);
+    if (boxRaiz) {
+      resultado.push({ pagina: paginaPadrao, box_2d: boxRaiz });
+    }
+  }
+
+  return resultado;
 }
 
 /**
  * Converte coordenadas normalizadas [ymin, xmin, ymax, xmax] (escala 0..1000 do Gemini)
  * em um recorte de imagem Base64 a partir do canvas da página renderizada.
  */
-export function recortarCaixaNormalizada(canvasPagina, box2d, margemPercentual = 0.012) {
-  if (!canvasPagina || !Array.isArray(box2d) || box2d.length < 4) return null;
+export function recortarCaixaNormalizada(canvasPagina, boxRaw, margemPercentual = 0.018) {
+  const box2d = normalizarBox2d(boxRaw);
+  if (!canvasPagina || !box2d || box2d.length < 4) return null;
 
-  let [ymin, xmin, ymax, xmax] = box2d.map((n) => Number(n));
+  let [ymin, xmin, ymax, xmax] = box2d;
   if ([ymin, xmin, ymax, xmax].some((n) => Number.isNaN(n))) return null;
 
   // Caso o modelo tenha retornado coordenadas entre 0 e 1 em vez de 0 a 1000
@@ -117,22 +386,31 @@ export function recortarCaixaNormalizada(canvasPagina, box2d, margemPercentual =
   ymax = Math.max(0, Math.min(1000, ymax));
   xmax = Math.max(0, Math.min(1000, xmax));
 
-  if (ymax - ymin < 10 || xmax - xmin < 10) return null;
+  if (ymax - ymin < 8 || xmax - xmin < 8) return null;
 
   const padX = canvasPagina.width * margemPercentual;
   const padY = canvasPagina.height * margemPercentual;
 
-  const x1 = Math.max(0, (xmin / 1000) * canvasPagina.width - padX);
-  const y1 = Math.max(0, (ymin / 1000) * canvasPagina.height - padY);
-  const x2 = Math.min(canvasPagina.width, (xmax / 1000) * canvasPagina.width + padX);
-  const y2 = Math.min(canvasPagina.height, (ymax / 1000) * canvasPagina.height + padY);
+  const caixaInicial = {
+    x1: Math.max(0, (xmin / 1000) * canvasPagina.width - padX),
+    y1: Math.max(0, (ymin / 1000) * canvasPagina.height - padY),
+    x2: Math.min(canvasPagina.width, (xmax / 1000) * canvasPagina.width + padX),
+    y2: Math.min(canvasPagina.height, (ymax / 1000) * canvasPagina.height + padY)
+  };
 
-  return recortarRegiaoPixels(canvasPagina, {
-    x: x1,
-    y: y1,
-    largura: x2 - x1,
-    altura: y2 - y1
-  });
+  const { x1, y1, x2, y2 } = ajustarCaixaAoConteudo(canvasPagina, caixaInicial);
+
+  return recortarRegiaoPixels(
+    canvasPagina,
+    {
+      x: x1,
+      y: y1,
+      largura: x2 - x1,
+      altura: y2 - y1
+    },
+    0.88,
+    true
+  );
 }
 
 export function criarTagImgHtml(dataUrl) {
@@ -151,11 +429,8 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
   const normalizarMarcadoresRestantes = (texto = '') =>
     texto.replace(/\[IMAGEM_\d+\]/g, '[COLE A IMAGEM AQUI]');
 
-  const precisaAbrirPdf = questoes.some(
-    (q) =>
-      (Array.isArray(q.imagensIA) && q.imagensIA.length > 0) ||
-      (q.temImagem && Array.isArray(q.boxImagem) && q.boxImagem.length === 4)
-  );
+  const listasPorQuestao = questoes.map((q) => extrairListaCaixasDaQuestao(q));
+  const precisaAbrirPdf = listasPorQuestao.some((lista) => lista.length > 0);
 
   if (!precisaAbrirPdf) {
     return questoes.map((q) => ({
@@ -180,12 +455,9 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
     pdfDoc = await carregarDocumentoPdf(arquivoPdf);
 
     const questoesAtualizadas = [];
-    for (const q of questoes) {
-      const listaImagens = Array.isArray(q.imagensIA) && q.imagensIA.length > 0
-        ? q.imagensIA
-        : (Array.isArray(q.boxImagem) && q.boxImagem.length === 4
-          ? [{ pagina: q.paginaPdf || 1, box_2d: q.boxImagem }]
-          : []);
+    for (let idxQ = 0; idxQ < questoes.length; idxQ++) {
+      const q = questoes[idxQ];
+      const listaImagens = listasPorQuestao[idxQ];
 
       if (listaImagens.length === 0) {
         questoesAtualizadas.push({
@@ -201,8 +473,8 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
       for (let i = 0; i < listaImagens.length; i++) {
         const infoImg = listaImagens[i];
         const paginaAlvo = infoImg?.pagina || q.paginaPdf || 1;
-        const box = infoImg?.box_2d || infoImg?.boxImagem;
-        if (!Array.isArray(box) || box.length < 4) continue;
+        const box = infoImg?.box_2d;
+        if (!box) continue;
 
         try {
           const canvasPag = await obterCanvasPagina(paginaAlvo);
@@ -214,6 +486,8 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
 
           if (novoEnunciado.includes(marcadorEspecifico)) {
             novoEnunciado = novoEnunciado.replace(marcadorEspecifico, tagImg);
+          } else if (/\[IMAGEM_\d+\]/.test(novoEnunciado)) {
+            novoEnunciado = novoEnunciado.replace(/\[IMAGEM_\d+\]/, tagImg);
           } else if (novoEnunciado.includes('[COLE A IMAGEM AQUI]')) {
             novoEnunciado = novoEnunciado.replace('[COLE A IMAGEM AQUI]', tagImg);
           } else {
@@ -226,8 +500,15 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
         }
       }
 
-      // Caso reste algum marcador [IMAGEM_X] não preenchido, padroniza para [COLE A IMAGEM AQUI]
-      novoEnunciado = novoEnunciado.replace(/\[IMAGEM_\d+\]/g, '[COLE A IMAGEM AQUI]');
+      // Se ao menos uma imagem foi recortada e inserida, remove eventuais marcadores duplicados remanescentes;
+      // caso nenhuma imagem tenha sido extraída, converte [IMAGEM_X] para [COLE A IMAGEM AQUI]
+      if (extraidasComSucesso > 0) {
+        novoEnunciado = novoEnunciado
+          .replace(/\[IMAGEM_\d+\]/g, '')
+          .replace(/\[COLE A IMAGEM AQUI\]/g, '');
+      } else {
+        novoEnunciado = normalizarMarcadoresRestantes(novoEnunciado);
+      }
 
       questoesAtualizadas.push({
         ...q,
@@ -239,16 +520,13 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
     return questoesAtualizadas;
   } catch (erro) {
     console.error('Erro ao abrir PDF para recorte automático de imagens:', erro);
-    return questoes;
+    return questoes.map((q) => ({
+      ...q,
+      enunciado: normalizarMarcadoresRestantes(q.enunciado || '')
+    }));
   } finally {
     cachePaginas.clear();
-    if (pdfDoc) {
-      try {
-        await pdfDoc.destroy();
-      } catch {
-        // Ignora erro de limpeza
-      }
-    }
+    await destruirDocumentoPdf(pdfDoc);
   }
 }
 
@@ -272,7 +550,9 @@ export function aplicarImagemNoEnunciado(enunciadoHtml = '', dataUrl, modo = 'su
 
   // Se houver marcador pendente de imagem, prioriza substituí-lo
   if (/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/.test(enunciadoHtml)) {
-    return enunciadoHtml.replace(/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/, tagImg);
+    return enunciadoHtml
+      .replace(/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/, tagImg)
+      .replace(/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/g, '');
   }
 
   if (modo === 'substituir') {

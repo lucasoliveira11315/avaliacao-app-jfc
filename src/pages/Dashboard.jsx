@@ -80,6 +80,7 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
   avaliacaoId,
   avaliacaoNome,
   modeloSelecionado,
+  modoRecorteAtivo,
   temArquivoPdf,
   onAbrirRecortePdf,
   onAdicionarAbaixo,
@@ -89,6 +90,7 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
   const possuiMarcadorPendente = /\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/.test(questao.enunciado || '');
   const temImagemInserida = contarImagensNoHtml(questao.enunciado || '') > 0;
   const imagemPendente = Boolean(questao.temImagem && (possuiMarcadorPendente || !temImagemInserida));
+  const destacarBordaImagem = modoRecorteAtivo ? imagemPendente : Boolean(questao.temImagem);
 
   return (
     <Paper
@@ -96,64 +98,79 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
       radius="md"
       withBorder
       bg="gray.0"
-      style={{ borderColor: imagemPendente ? '#f59e0b' : undefined }}
+      style={{ borderColor: destacarBordaImagem ? '#f59e0b' : undefined }}
     >
-      <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
-        <Group gap="xs" align="center">
-          <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
-            Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
-          </Text>
-          {!questao.esFormularioManual && questao.paginaPdf && (
-            <Badge variant="light" color="gray" size="sm">
-              Pág. {questao.paginaPdf}
-            </Badge>
-          )}
-        </Group>
+      {modoRecorteAtivo ? (
+        <>
+          <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
+            <Group gap="xs" align="center">
+              <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
+                Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
+              </Text>
+              {!questao.esFormularioManual && questao.paginaPdf && (
+                <Badge variant="light" color="gray" size="sm">
+                  Pág. {questao.paginaPdf}
+                </Badge>
+              )}
+            </Group>
 
-        {temArquivoPdf && (
-          <Button
-            variant="light"
-            color="indigo"
-            size="xs"
-            leftSection={<IconCrop size={15} />}
-            onClick={() => onAbrirRecortePdf(questao.id, numeroQuestao)}
-          >
-            Recortar / Ajustar imagem do PDF
-          </Button>
-        )}
-      </Group>
-
-      {imagemPendente && (
-        <Alert color="orange" variant="light" mb="sm">
-          <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-            <Text size="sm">
-              ⚠️ A IA identificou uma figura nesta questão, mas não foi possível recortá-la automaticamente. Use o botão ao lado para recortar direto do PDF ou cole (Ctrl+V) no editor.
-            </Text>
             {temArquivoPdf && (
               <Button
+                variant="light"
+                color="indigo"
                 size="xs"
-                color="orange"
-                variant="filled"
-                leftSection={<IconCrop size={14} />}
+                leftSection={<IconCrop size={15} />}
                 onClick={() => onAbrirRecortePdf(questao.id, numeroQuestao)}
               >
-                Recortar do PDF
+                Recortar / Ajustar imagem do PDF
               </Button>
             )}
           </Group>
-        </Alert>
-      )}
 
-      {questao.temImagem && !imagemPendente && (
-        <Alert color="indigo" variant="light" mb="sm">
-          <Text size="sm">
-            🖼️ Figura recortada do PDF! Confira se o enquadramento ficou adequado ou clique em <strong>Recortar / Ajustar imagem do PDF</strong> acima para ajustar manualmente.
+          {imagemPendente && (
+            <Alert color="orange" variant="light" mb="sm">
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text size="sm">
+                  ⚠️ A IA identificou uma figura nesta questão, mas não foi possível recortá-la automaticamente. Use o botão ao lado para recortar direto do PDF ou cole (Ctrl+V) no editor.
+                </Text>
+                {temArquivoPdf && (
+                  <Button
+                    size="xs"
+                    color="orange"
+                    variant="filled"
+                    leftSection={<IconCrop size={14} />}
+                    onClick={() => onAbrirRecortePdf(questao.id, numeroQuestao)}
+                  >
+                    Recortar do PDF
+                  </Button>
+                )}
+              </Group>
+            </Alert>
+          )}
+
+          {questao.temImagem && !imagemPendente && (
+            <Alert color="indigo" variant="light" mb="sm">
+              <Text size="sm">
+                🖼️ Figura recortada do PDF! Confira se o enquadramento ficou adequado ou clique em <strong>Recortar / Ajustar imagem do PDF</strong> acima para ajustar manualmente.
+              </Text>
+            </Alert>
+          )}
+        </>
+      ) : (
+        <>
+          <Text fw={700} mb="sm" c={questao.esFormularioManual ? 'indigo' : undefined}>
+            Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
           </Text>
-        </Alert>
+
+          {questao.temImagem && (
+            <Alert color="red" variant="filled" mb="sm">
+              ⚠️ A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" pela imagem (Ctrl+V) no quadro abaixo.
+            </Alert>
+          )}
+        </>
       )}
 
       <FormularioQuestao
-        key={`${questao.id}-${questao.versaoImagem || 0}`}
         questaoId={questao.id}
         professorId={professorId}
         dadosIniciais={questao}
@@ -182,6 +199,8 @@ function Dashboard() {
   const [statusIA, setStatusIA] = useState('');
   const [questoesExtraidas, setQuestoesExtraidas] = useState([]);
   const [usarLatexIA, setUsarLatexIA] = useState(false);
+  const [extrairImagensIA, setExtrairImagensIA] = useState(false);
+  const [modoRecorteAtivo, setModoRecorteAtivo] = useState(false);
 
   const [modelosDisponiveis, setModelosDisponiveis] = useState([]);
   const [modeloSelecionado, setModeloSelecionado] = useState('');
@@ -243,12 +262,46 @@ function Dashboard() {
 
   const processarComIA = async () => {
     if (!arquivoPdf || !modeloSelecionado) return;
+    const usarRecorteImagens = extrairImagensIA;
+    setModoRecorteAtivo(usarRecorteImagens);
     setStatusIA(`Enviando para o modelo ${modeloSelecionado}... (Aguarde)`);
     setQuestoesExtraidas([]);
     edicoesQuestoesRef.current = {};
 
     try {
       const pdfBase64 = await converterParaBase64(arquivoPdf);
+
+      const instrucaoImagens = usarRecorteImagens
+        ? `4. PÁGINA E IMAGENS (RECORTE AUTOMÁTICO OBRIGATÓRIO):
+              - Informe sempre "paginaPdf" com o número da página do PDF (começando em 1) onde a questão está localizada.
+              - Se a questão possuir imagem, figura, gráfico, tirinha, esquema ou tabela visual, defina "temImagem": true, insira o marcador "[IMAGEM_1]" (apenas uma vez por figura) na exata posição do "enunciado" onde a figura aparece, e preencha OBRIGATORIAMENTE o array "imagens" (NUNCA deixe "imagens": [] quando "temImagem" for true) com um objeto contendo "pagina" e "box_2d": [ymin, xmin, ymax, xmax] em escala inteira de 0 a 1000:
+                * ymin = distância vertical do topo da página até o topo da figura (0 = topo da página, 1000 = rodapé da página);
+                * xmin = distância horizontal da borda esquerda da página até a esquerda da figura (0 = esquerda, 1000 = direita);
+                * ymax = distância vertical do topo da página até a base da figura;
+                * xmax = distância horizontal da borda esquerda da página até a direita da figura.
+              - A caixa "box_2d" deve englobar toda a área visual da figura (incluindo eixos, números dos eixos, rótulos e legendas próprias da figura), mas SEM invadir o texto normal do enunciado nem as alternativas.
+              - Quando a questão NÃO possuir figura, defina "temImagem": false e "imagens": [].`
+        : `4. IMAGENS: Se o enunciado possuir uma imagem, figura, gráfico, tirinha ou tabela, insira o texto "[COLE A IMAGEM AQUI]" na exata posição onde ela deveria aparecer e defina "temImagem": true (caso contrário, use "temImagem": false).`;
+
+      const formatoJsonEsperado = usarRecorteImagens
+        ? `[
+             {
+               "paginaPdf": 1,
+               "enunciado": "Texto da pergunta formatado com <br> nas quebras de linha e [IMAGEM_1] na posição da figura (quando houver).",
+               "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
+               "respostaCorreta": "A",
+               "temImagem": false,
+               "imagens": []
+             }
+           ]`
+        : `[
+             {
+               "enunciado": "Texto da pergunta formatado com <br> nas quebras de linha e [COLE A IMAGEM AQUI] se houver figura.",
+               "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
+               "respostaCorreta": "A",
+               "temImagem": false
+             }
+           ]`;
 
       const instrucaoMatematica = usarLatexIA
         ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes, potências ou expressões matemáticas tanto no enunciado quanto nas alternativas ("opcoes") (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA use cifrão duplo em valores monetários em reais: mantenha valores monetários como texto normal (ex: R$ 110,00). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
@@ -266,24 +319,11 @@ function Dashboard() {
            1. LIMPEZA DO ENUNCIADO: Remova qualquer numeração ou identificador do início da questão (ex: "1)", "1.", "1ª)", "01 -", "Questão 1", etc.) e remova palavras soltas como "Alternativas:" no final do enunciado. Traga apenas o texto da questão.
            2. LIMPEZA DAS ALTERNATIVAS: No objeto "opcoes", NÃO inclua a letra ou prefixo da alternativa no texto (ex: remova "A)", "a)", "(A)", "A -", "A.", etc.). O valor deve conter exclusivamente o texto da alternativa.
            3. PRESERVAÇÃO DE QUEBRAS DE LINHA (HTML): Como o enunciado será exibido em um editor HTML (SunEditor), preserve todas as quebras de linha e parágrafos do texto original usando tags <br> ou <p>. Em questões com afirmativas em algarismos romanos (I, II, III, IV, V...) ou listas de itens, garanta obrigatoriamente uma quebra de linha (<br>) antes de cada item para que nunca fiquem aglomerados na mesma linha.
-           4. PÁGINA E IMAGENS (RECORTE AUTOMÁTICO):
-              - Informe sempre "paginaPdf" com o número da página do PDF (começando em 1) onde a questão está localizada.
-              - Se a questão possuir imagem, figura, gráfico, tirinha, esquema ou tabela visual, defina "temImagem": true, insira o marcador "[IMAGEM_1]" (e "[IMAGEM_2]", etc., se houver mais de uma figura na mesma questão) na exata posição do "enunciado" onde cada figura deve aparecer, e preencha o array "imagens" indicando a "pagina" e a caixa delimitadora "box_2d": [ymin, xmin, ymax, xmax] em escala normalizada de 0 a 1000 (onde [0, 0] é o canto superior esquerdo da página inteira e [1000, 1000] é o canto inferior direito da página inteira).
-              - A caixa "box_2d" deve englobar toda a área visual da figura (incluindo eixos, números dos eixos, rótulos e legendas próprias da figura), mas SEM invadir o texto normal do enunciado nem as alternativas.
-              - Quando a questão NÃO possuir figura, defina "temImagem": false e "imagens": [].
+           ${instrucaoImagens}
            ${instrucaoMatematica}
 
            Retorne APENAS um array JSON estritamente neste formato:
-           [
-             {
-               "paginaPdf": 1,
-               "enunciado": "Texto da pergunta formatado com <br> nas quebras de linha e [IMAGEM_1] na posição da figura (quando houver).",
-               "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
-               "respostaCorreta": "A",
-               "temImagem": false,
-               "imagens": []
-             }
-           ]`
+           ${formatoJsonEsperado}`
         ],
         config: { responseMimeType: 'application/json' }
       });
@@ -294,19 +334,24 @@ function Dashboard() {
         id: crypto.randomUUID()
       }));
 
-      setStatusIA('Recortando figuras do PDF automaticamente... (Aguarde)');
-      const questoesComImagens = await extrairImagensDasQuestoesPdf(arquivoPdf, questoesComId);
-      const totalImagensExtraidas = questoesComImagens.reduce(
-        (acc, q) => acc + (q.imagensRecortadasCount || 0),
-        0
-      );
-
-      setQuestoesExtraidas(questoesComImagens);
-      if (totalImagensExtraidas > 0) {
-        setStatusIA(
-          `Sucesso! ${jsonRetornado.length} questões extraídas (${totalImagensExtraidas} ${totalImagensExtraidas === 1 ? 'figura recortada' : 'figuras recortadas'} automaticamente).`
+      if (usarRecorteImagens) {
+        setStatusIA('Recortando figuras do PDF automaticamente... (Aguarde)');
+        const questoesComImagens = await extrairImagensDasQuestoesPdf(arquivoPdf, questoesComId);
+        const totalImagensExtraidas = questoesComImagens.reduce(
+          (acc, q) => acc + (q.imagensRecortadasCount || 0),
+          0
         );
+
+        setQuestoesExtraidas(questoesComImagens);
+        if (totalImagensExtraidas > 0) {
+          setStatusIA(
+            `Sucesso! ${jsonRetornado.length} questões extraídas (${totalImagensExtraidas} ${totalImagensExtraidas === 1 ? 'figura recortada' : 'figuras recortadas'} automaticamente).`
+          );
+        } else {
+          setStatusIA(`Sucesso! ${jsonRetornado.length} questões prontas para revisão.`);
+        }
       } else {
+        setQuestoesExtraidas(questoesComId);
         setStatusIA(`Sucesso! ${jsonRetornado.length} questões prontas para revisão.`);
       }
     } catch (erro) {
@@ -533,6 +578,21 @@ function Dashboard() {
               onChange={(e) => setUsarLatexIA(e.currentTarget.checked)}
             />
 
+            <Checkbox
+              label="Extrair imagens do PDF automaticamente"
+              description="Se desmarcado, sinaliza as questões com [COLE A IMAGEM AQUI] para inserção manual (Ctrl+V)"
+              checked={extrairImagensIA}
+              onChange={(e) => setExtrairImagensIA(e.currentTarget.checked)}
+            />
+
+            {extrairImagensIA && (
+              <Alert color="red" variant="light" radius="md" style={{ border: '1px solid #f87171' }}>
+                <Text size="xs" fw={600} c="red.9">
+                  ⚠️ Atenção: Esta funcionalidade ainda está instável e pode apresentar erros no recorte ou na identificação das imagens. Revise sempre as figuras geradas antes de salvar.
+                </Text>
+              </Alert>
+            )}
+
             <Button
               color="indigo"
               fullWidth
@@ -582,6 +642,7 @@ function Dashboard() {
                 avaliacaoId={avaliacaoVinculada?.id || null}
                 avaliacaoNome={avaliacaoVinculada?.nome || null}
                 modeloSelecionado={modeloSelecionado}
+                modoRecorteAtivo={modoRecorteAtivo}
                 temArquivoPdf={Boolean(arquivoPdf)}
                 onAbrirRecortePdf={abrirModalRecorte}
                 onAdicionarAbaixo={adicionarQuestaoEmBranco}

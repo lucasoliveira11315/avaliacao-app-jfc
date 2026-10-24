@@ -1,4 +1,4 @@
-import { memo, useRef, useCallback } from 'react';
+import { memo, useRef, useCallback, useEffect } from 'react';
 import SunEditor from 'suneditor-react';
 import 'suneditor/dist/css/suneditor.min.css';
 import katex from 'katex';
@@ -73,8 +73,29 @@ function selecionarFormulaKatex(core, katexEl) {
   core.plugins.math.call_controller.call(core, katexEl);
 }
 
-function SunEditorWrapper({ value, onChange, placeholder = 'Digite aqui...', height = 'auto' }) {
+function SunEditorWrapper({
+  value,
+  versaoConteudo = 0,
+  onChange,
+  placeholder = 'Digite aqui...',
+  height = 'auto'
+}) {
   const editorInstanceRef = useRef(null);
+  const versaoAnteriorRef = useRef(versaoConteudo);
+
+  useEffect(() => {
+    if (versaoConteudo === versaoAnteriorRef.current) return;
+    versaoAnteriorRef.current = versaoConteudo;
+    if (editorInstanceRef.current) {
+      try {
+        editorInstanceRef.current.setContents(value || '');
+        const core = editorInstanceRef.current.core;
+        if (core) garantirNosTextoAoRedorDeFormulas(core, false);
+      } catch (err) {
+        console.warn('Erro ao atualizar conteúdo do SunEditor:', err);
+      }
+    }
+  }, [value, versaoConteudo]);
 
   const registrarInstancia = useCallback((sunEditor) => {
     editorInstanceRef.current = sunEditor;

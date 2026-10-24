@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Group, Button, Text, ActionIcon, Stack, Loader, Center, Select, Badge } from '@mantine/core';
 import { IconChevronLeft, IconChevronRight, IconCrop, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
-import { carregarDocumentoPdf, renderizarPaginaEmCanvas, recortarRegiaoPixels } from '../utils/pdfImagens';
+import {
+  carregarDocumentoPdf,
+  destruirDocumentoPdf,
+  renderizarPaginaEmCanvas,
+  recortarRegiaoPixels
+} from '../utils/pdfImagens';
 
 function ConteudoRecortePdf({
   onClose,
@@ -33,7 +38,7 @@ function ConteudoRecortePdf({
     carregarDocumentoPdf(arquivoPdf)
       .then((doc) => {
         if (cancelado) {
-          doc.destroy().catch(() => {});
+          destruirDocumentoPdf(doc);
           return;
         }
         docInstancia = doc;
@@ -54,7 +59,7 @@ function ConteudoRecortePdf({
     return () => {
       cancelado = true;
       if (docInstancia) {
-        docInstancia.destroy().catch(() => {});
+        destruirDocumentoPdf(docInstancia);
       }
     };
   }, [arquivoPdf, paginaInicial]);
@@ -110,7 +115,11 @@ function ConteudoRecortePdf({
   const iniciarArraste = (e) => {
     if (carregando || erroPdf) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignora caso o dispositivo não suporte pointer capture
+    }
     const { x, y } = obterCoordenadasRelativas(e);
     arrastandoRef.current = true;
     pontoInicialRef.current = { x, y };
@@ -139,7 +148,11 @@ function ConteudoRecortePdf({
   const finalizarArraste = (e) => {
     if (!arrastandoRef.current) return;
     arrastandoRef.current = false;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Ignora caso o pointer já tenha sido liberado
+    }
 
     setSelecao((atual) => {
       if (!atual || atual.largura < 10 || atual.altura < 10) {
@@ -189,6 +202,7 @@ function ConteudoRecortePdf({
         <Group gap="xs">
           <ActionIcon
             variant="default"
+            type="button"
             disabled={paginaAtual <= 1 || carregando}
             onClick={() => irParaPagina(paginaAtual - 1)}
             title="Página anterior"
@@ -202,6 +216,7 @@ function ConteudoRecortePdf({
 
           <ActionIcon
             variant="default"
+            type="button"
             disabled={paginaAtual >= totalPaginas || carregando}
             onClick={() => irParaPagina(paginaAtual + 1)}
             title="Próxima página"
@@ -296,6 +311,7 @@ function ConteudoRecortePdf({
               variant="subtle"
               color="gray"
               size="xs"
+              type="button"
               leftSection={<IconX size={14} />}
               onClick={() => setSelecao(null)}
             >
@@ -309,7 +325,7 @@ function ConteudoRecortePdf({
         </Group>
 
         <Group gap="xs" wrap="wrap">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" type="button" onClick={onClose}>
             Cancelar
           </Button>
 
@@ -330,6 +346,7 @@ function ConteudoRecortePdf({
               <Button
                 variant="light"
                 color="indigo"
+                type="button"
                 leftSection={<IconPlus size={16} />}
                 disabled={!temSelecaoValida}
                 onClick={() => gerarRecorte('adicionar')}
@@ -338,6 +355,7 @@ function ConteudoRecortePdf({
               </Button>
               <Button
                 color="indigo"
+                type="button"
                 leftSection={<IconRefresh size={16} />}
                 disabled={!temSelecaoValida}
                 onClick={() => gerarRecorte('substituir')}
@@ -348,6 +366,7 @@ function ConteudoRecortePdf({
           ) : (
             <Button
               color="indigo"
+              type="button"
               leftSection={<IconCrop size={16} />}
               disabled={!temSelecaoValida}
               onClick={() => gerarRecorte('substituir')}
@@ -374,16 +393,11 @@ function ModalRecortePdf({
     <Modal
       opened={opened}
       onClose={onClose}
-      title={
-        <Group gap="xs">
-          <IconCrop size={20} />
-          <Text fw={700}>
-            Recortar Imagem do PDF {numeroQuestao ? `— Questão ${numeroQuestao}` : ''}
-          </Text>
-        </Group>
-      }
+      title={numeroQuestao ? `✂️ Recortar Imagem do PDF — Questão ${numeroQuestao}` : '✂️ Recortar Imagem do PDF'}
       size="xl"
       centered
+      trapFocus={false}
+      returnFocus={false}
     >
       {opened && arquivoPdf && (
         <ConteudoRecortePdf

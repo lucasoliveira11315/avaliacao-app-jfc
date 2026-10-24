@@ -57,6 +57,15 @@ function FormularioQuestao({
     dadosRef.current = dados;
   }, [dados]);
 
+  // Sincroniza o enunciado quando uma imagem é recortada/substituída pelo modal do PDF no componente pai
+  const versaoImagemExterna = dadosIniciais?.versaoImagem || 0;
+  const enunciadoExterno = dadosIniciais?.enunciado;
+  useEffect(() => {
+    if (versaoImagemExterna > 0 && typeof enunciadoExterno === 'string') {
+      enunciadoRef.current = enunciadoExterno;
+    }
+  }, [versaoImagemExterna, enunciadoExterno]);
+
   // Função genérica para atualizar campos do estado unificado
   const atualizarCampo = useCallback((campo, valor) => {
     setDados((prev) => ({ ...prev, [campo]: valor }));
@@ -244,7 +253,8 @@ function FormularioQuestao({
 
         <SunEditorWrapper
           key={versaoResetEditor}
-          value={dados.enunciado}
+          value={versaoImagemExterna > 0 ? enunciadoExterno : dados.enunciado}
+          versaoConteudo={versaoImagemExterna}
           onChange={lidarComMudancaEnunciado}
           placeholder="Enunciado da questão..."
         />
