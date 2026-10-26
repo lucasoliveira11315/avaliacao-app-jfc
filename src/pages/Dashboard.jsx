@@ -8,8 +8,19 @@ import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileI
 import { IconCrop } from '@tabler/icons-react';
 import FormularioQuestao from '../components/FormularioQuestao';
 import ModalRecortePdf from '../components/ModalRecortePdf';
-import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, formatarQuestaoParaBanco, processarQuestaoExtraidaIA } from '../utils/questoes';
-import { extrairImagensDasQuestoesPdf, contarImagensNoHtml, aplicarImagemNoEnunciado } from '../utils/pdfImagens';
+import {
+  ESTADO_INICIAL_QUESTAO,
+  htmlEstaVazio,
+  formatarQuestaoParaBanco,
+  processarQuestaoExtraidaIA,
+  ordenarQuestoesExtraidas
+} from '../utils/questoes';
+import {
+  detectarEstruturaPaginasPdf,
+  extrairImagensDasQuestoesPdf,
+  contarImagensNoHtml,
+  aplicarImagemNoEnunciado
+} from '../utils/pdfImagens';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
@@ -90,7 +101,14 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
   const possuiMarcadorPendente = /\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/.test(questao.enunciado || '');
   const temImagemInserida = contarImagensNoHtml(questao.enunciado || '') > 0;
   const imagemPendente = Boolean(questao.temImagem && (possuiMarcadorPendente || !temImagemInserida));
-  const destacarBordaImagem = modoRecorteAtivo ? imagemPendente : Boolean(questao.temImagem);
+  const destacarBordaImagem = imagemPendente;
+
+  const pagIni = questao.paginaInicioPdf || questao.paginaPdf || null;
+  const pagFim = questao.paginaFimPdf || pagIni;
+  const quebradaEntrePaginas = Boolean(pagIni && pagFim && pagFim > pagIni);
+  const rotuloPagina = !questao.esFormularioManual && pagIni
+    ? (quebradaEntrePaginas ? `Págs. ${pagIni}–${pagFim}` : `Pág. ${pagIni}`)
+    : null;
 
   return (
     <Paper
@@ -107,9 +125,9 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
               <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
                 Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
               </Text>
-              {!questao.esFormularioManual && questao.paginaPdf && (
-                <Badge variant="light" color="gray" size="sm">
-                  Pág. {questao.paginaPdf}
+              {rotuloPagina && (
+                <Badge variant="light" color={quebradaEntrePaginas ? 'grape' : 'gray'} size="sm">
+                  {rotuloPagina}
                 </Badge>
               )}
             </Group>
@@ -158,13 +176,50 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
         </>
       ) : (
         <>
-          <Text fw={700} mb="sm" c={questao.esFormularioManual ? 'indigo' : undefined}>
-            Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
-          </Text>
+          <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
+            <Group gap="xs" align="center">
+              <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
+                Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
+              </Text>
+              {rotuloPagina && (
+                <Badge variant="light" color={quebradaEntrePaginas ? 'grape' : 'gray'} size="sm">
+                  {rotuloPagina}
+                </Badge>
+              )}
+            </Group>
 
-          {questao.temImagem && (
+            {temArquivoPdf && questao.temImagem && (
+              <Button
+                variant="light"
+                color="indigo"
+                size="xs"
+                leftSection={<IconCrop size={15} />}
+                onClick={() => onAbrirRecortePdf(questao.id, numeroQuestao)}
+              >
+                Recortar imagem do PDF
+              </Button>
+            )}
+          </Group>
+
+          {imagemPendente && (
             <Alert color="red" variant="filled" mb="sm">
-              ⚠️ A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" pela imagem (Ctrl+V) no quadro abaixo.
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text size="sm" c="white">
+                  ⚠️ A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" colando (Ctrl+V) no editor ou recortando direto do PDF.
+                </Text>
+                {temArquivoPdf && (
+                  <Button
+                    size="xs"
+                    color="white"
+                    variant="white"
+                    c="red.8"
+                    leftSection={<IconCrop size={14} />}
+                    onClick={() => onAbrirRecortePdf(questao.id, numeroQuestao)}
+                  >
+                    Recortar do PDF
+                  </Button>
+                )}
+              </Group>
             </Alert>
           )}
         </>
@@ -264,48 +319,88 @@ function Dashboard() {
     if (!arquivoPdf || !modeloSelecionado) return;
     const usarRecorteImagens = extrairImagensIA;
     setModoRecorteAtivo(usarRecorteImagens);
-    setStatusIA(`Enviando para o modelo ${modeloSelecionado}... (Aguarde)`);
+    setStatusIA(`Analisando estrutura do PDF e enviando para ${modeloSelecionado}... (Aguarde)`);
     setQuestoesExtraidas([]);
     edicoesQuestoesRef.current = {};
 
     try {
-      const pdfBase64 = await converterParaBase64(arquivoPdf);
+      const [pdfBase64, estruturaPdf] = await Promise.all([
+        converterParaBase64(arquivoPdf),
+        detectarEstruturaPaginasPdf(arquivoPdf)
+      ]);
+
+      const notaEstruturaPdf = estruturaPdf.totalPaginas > 0
+        ? estruturaPdf.paginasDuasColunas.length > 0
+          ? `CONTEXTO ESTRUTURAL DETECTADO NO ARQUIVO: Este PDF possui ${estruturaPdf.totalPaginas} página(s), com diagramação em DUAS COLUNAS detectada na(s) página(s) ${estruturaPdf.paginasDuasColunas.join(', ')}.\n\n           `
+          : `CONTEXTO ESTRUTURAL DETECTADO NO ARQUIVO: Este PDF possui ${estruturaPdf.totalPaginas} página(s).\n\n           `
+        : '';
 
       const instrucaoImagens = usarRecorteImagens
-        ? `4. PÁGINA E IMAGENS (RECORTE AUTOMÁTICO OBRIGATÓRIO):
-              - Informe sempre "paginaPdf" com o número da página do PDF (começando em 1) onde a questão está localizada.
-              - Se a questão possuir imagem, figura, gráfico, tirinha, esquema ou tabela visual, defina "temImagem": true, insira o marcador "[IMAGEM_1]" (apenas uma vez por figura) na exata posição do "enunciado" onde a figura aparece, e preencha OBRIGATORIAMENTE o array "imagens" (NUNCA deixe "imagens": [] quando "temImagem" for true) com um objeto contendo "pagina" e "box_2d": [ymin, xmin, ymax, xmax] em escala inteira de 0 a 1000:
-                * ymin = distância vertical do topo da página até o topo da figura (0 = topo da página, 1000 = rodapé da página);
-                * xmin = distância horizontal da borda esquerda da página até a esquerda da figura (0 = esquerda, 1000 = direita);
-                * ymax = distância vertical do topo da página até a base da figura;
-                * xmax = distância horizontal da borda esquerda da página até a direita da figura.
-              - A caixa "box_2d" deve englobar toda a área visual da figura (incluindo eixos, números dos eixos, rótulos e legendas próprias da figura), mas SEM invadir o texto normal do enunciado nem as alternativas.
+        ? `5. IMAGENS E PÁGINA EXATA DE CADA FIGURA (RECORTE AUTOMÁTICO OBRIGATÓRIO):
+              - Se a questão possuir uma ou mais imagens, figuras, gráficos, tirinhas, esquemas ou tabelas visuais (seja na página inicial ou na página seguinte em questões quebradas!), defina "temImagem": true, insira "<p>[IMAGEM_1]</p>" (e "<p>[IMAGEM_2]</p>" se houver segunda figura, etc.) na exata posição do "enunciado" onde cada figura aparece, e preencha OBRIGATORIAMENTE o array "imagens" na mesma ordem (NUNCA deixe "imagens": [] quando "temImagem" for true).
+              - Cada item de "imagens" DEVE conter "pagina" (inteiro a partir de 1 indicando a página EXATA onde aquela figura específica está desenhada) e "box_2d": [ymin, xmin, ymax, xmax] em escala inteira de 0 a 1000 relativa àquela página:
+                * ymin = distância vertical do topo daquela página até o topo da figura (0 = topo, 1000 = rodapé);
+                * xmin = distância horizontal da borda esquerda daquela página até a esquerda da figura (0 = esquerda, 1000 = direita);
+                * ymax = distância vertical do topo daquela página até a base da figura;
+                * xmax = distância horizontal da borda esquerda daquela página até a direita da figura.
+              - ATENÇÃO MÁXIMA EM QUESTÕES QUEBRADAS POR PÁGINA: Se o texto começa no fim da página 1 e a figura aparece no topo da página 2 ("paginaInicio": 1, "paginaFim": 2), o campo "pagina" dentro de "imagens" DEVE ser 2 (a página real onde a figura está visível), e NUNCA 1! Vice-versa, se a figura está no fim da página 1 e as alternativas na página 2, "pagina" dentro de "imagens" DEVE ser 1.
+              - A caixa "box_2d" deve englobar toda a área visual da figura (incluindo eixos, números dos eixos, rótulos e legendas internas), SEM invadir o texto normal do enunciado, alternativas, cabeçalhos ou rodapés.
               - Quando a questão NÃO possuir figura, defina "temImagem": false e "imagens": [].`
-        : `4. IMAGENS: Se o enunciado possuir uma imagem, figura, gráfico, tirinha ou tabela, insira o texto "[COLE A IMAGEM AQUI]" na exata posição onde ela deveria aparecer e defina "temImagem": true (caso contrário, use "temImagem": false).`;
+        : `5. IMAGENS: Se a questão possuir imagem, figura, gráfico, tirinha, esquema ou tabela visual (em qualquer uma das páginas ocupadas pela questão, inclusive quando quebrada entre duas páginas!), insira "<p>[COLE A IMAGEM AQUI]</p>" na exata posição onde cada figura aparece e defina "temImagem": true (caso contrário, use "temImagem": false).`;
 
       const formatoJsonEsperado = usarRecorteImagens
         ? `[
              {
-               "paginaPdf": 1,
-               "enunciado": "Texto da pergunta formatado com <br> nas quebras de linha e [IMAGEM_1] na posição da figura (quando houver).",
+               "numeroOriginal": 1,
+               "paginaInicio": 1,
+               "paginaFim": 1,
+               "coluna": "esquerda",
+               "enunciado": "<p>Texto contínuo da contextualização em um único parágrafo fluido, sem quebras no meio das frases.</p><p>Comando final da questão:</p>",
                "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
                "respostaCorreta": "A",
                "temImagem": false,
                "imagens": []
+             },
+             {
+               "numeroOriginal": 2,
+               "paginaInicio": 1,
+               "paginaFim": 2,
+               "coluna": "direita",
+               "enunciado": "<p>Texto inicial da questão.</p><p>[IMAGEM_1]</p><p>Pergunta final da questão:</p>",
+               "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
+               "respostaCorreta": "B",
+               "temImagem": true,
+               "imagens": [
+                 { "pagina": 2, "box_2d": [120, 140, 460, 860] }
+               ]
              }
            ]`
         : `[
              {
-               "enunciado": "Texto da pergunta formatado com <br> nas quebras de linha e [COLE A IMAGEM AQUI] se houver figura.",
+               "numeroOriginal": 1,
+               "paginaInicio": 1,
+               "paginaFim": 1,
+               "coluna": "esquerda",
+               "enunciado": "<p>Texto contínuo da contextualização em um único parágrafo fluido, sem quebras no meio das frases.</p><p>Comando final da questão:</p>",
                "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
                "respostaCorreta": "A",
                "temImagem": false
+             },
+             {
+               "numeroOriginal": 2,
+               "paginaInicio": 1,
+               "paginaFim": 2,
+               "coluna": "direita",
+               "enunciado": "<p>Texto inicial da questão.</p><p>[COLE A IMAGEM AQUI]</p><p>Pergunta final da questão:</p>",
+               "opcoes": { "A": "Texto limpo da opção A", "B": "Texto limpo da opção B", "C": "Texto limpo da opção C", "D": "Texto limpo da opção D" },
+               "respostaCorreta": "B",
+               "temImagem": true
              }
            ]`;
 
       const instrucaoMatematica = usarLatexIA
-        ? `5. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes, potências ou expressões matemáticas tanto no enunciado quanto nas alternativas ("opcoes") (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$). NUNCA use cifrão duplo em valores monetários em reais: mantenha valores monetários como texto normal (ex: R$ 110,00). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
-        : `5. FÓRMULAS, SÍMBOLOS MONETÁRIOS E EXPOENTES (MODO TEXTO LIMPO):
+        ? `6. FÓRMULAS E FUNÇÕES MATEMÁTICAS (MODO LATEX): Sempre que houver funções, equações, frações, raízes, potências ou expressões matemáticas tanto no enunciado quanto nas alternativas ("opcoes") (ex: P(d) = 2d + 5), escreva-as em código LaTeX envolto por cifrões duplos no formato $$formula$$ (ex: $$P(d) = 2d + 5$$), sem deixar espaço em branco antes de vírgulas ou pontos finais (ex: "$$t$$, em horas" e "$$V(t) = a \\cdot t + 15$$."). NUNCA use cifrão duplo em valores monetários em reais: mantenha valores monetários como texto normal (ex: R$ 110,00). NUNCA copie caracteres matemáticos Unicode itálicos/especiais de fontes de PDF (como "𝑃", "𝑑", "𝑥"); converta-os sempre para letras ASCII normais ("P", "d", "x").`
+        : `6. FÓRMULAS, SÍMBOLOS MONETÁRIOS E EXPOENTES (MODO TEXTO LIMPO):
               - NÃO use código LaTeX ($$...$$).
               - PRESERVE normalmente o símbolo monetário Real com cifrão (ex: "R$ 110,00", "R$ 5,00").
               - Para potências e expoentes numéricos, NUNCA use circunflexo como "x^2" ou "10^3"; use SEMPRE os caracteres sobrescritos Unicode nativos (⁰, ¹, ², ³, ⁴, ⁵, ⁶, ⁷, ⁸, ⁹, ⁺, ⁻), escrevendo por exemplo "f(x) = ax² + bx + c", "x³", "m²", "10⁻³".
@@ -315,22 +410,48 @@ function Dashboard() {
         model: modeloSelecionado,
         contents: [
           { inlineData: { data: pdfBase64, mimeType: 'application/pdf' } },
-          `Você é um assistente especialista em provas. Leia este PDF e extraia todas as questões de múltipla escolha seguindo rigorosamente estas regras:
-           1. LIMPEZA DO ENUNCIADO: Remova qualquer numeração ou identificador do início da questão (ex: "1)", "1.", "1ª)", "01 -", "Questão 1", etc.) e remova palavras soltas como "Alternativas:" no final do enunciado. Traga apenas o texto da questão.
-           2. LIMPEZA DAS ALTERNATIVAS: No objeto "opcoes", NÃO inclua a letra ou prefixo da alternativa no texto (ex: remova "A)", "a)", "(A)", "A -", "A.", etc.). O valor deve conter exclusivamente o texto da alternativa.
-           3. PRESERVAÇÃO DE QUEBRAS DE LINHA (HTML): Como o enunciado será exibido em um editor HTML (SunEditor), preserve todas as quebras de linha e parágrafos do texto original usando tags <br> ou <p>. Em questões com afirmativas em algarismos romanos (I, II, III, IV, V...) ou listas de itens, garanta obrigatoriamente uma quebra de linha (<br>) antes de cada item para que nunca fiquem aglomerados na mesma linha.
+          `Você é um assistente especialista em provas escolares e vestibulares. Leia todas as páginas deste PDF com máxima atenção e extraia TODAS as questões de múltipla escolha seguindo rigorosamente estas regras:
+           ${notaEstruturaPdf}1. ORDEM EXATA DAS QUESTÕES E LAYOUT EM DUAS COLUNAS:
+              - Retorne as questões exatamente na mesma ordem sequencial em que aparecem na prova (1, 2, 3...).
+              - Em páginas com DUAS COLUNAS, leia SEMPRE toda a coluna da esquerda de cima para baixo até o fim antes de ler a coluna da direita de cima para baixo. NUNCA intercale questões lendo horizontalmente da esquerda para a direita!
+              - Informe em cada questão: "numeroOriginal" (número inteiro impresso na questão, como 1, 2, 3..., ou null se não houver número), "paginaInicio" (página onde a questão começa, iniciando em 1), "paginaFim" (página onde a questão termina) e "coluna" ("esquerda", "direita" ou "unica").
+           2. QUESTÕES QUEBRADAS ENTRE PÁGINAS OU COLUNAS (CONTINUIDADE OBRIGATÓRIA):
+              - Muita atenção às fronteiras entre páginas e entre colunas! É muito comum uma questão começar no final de uma página (ou fim da coluna da esquerda) e terminar no topo da página seguinte (ou topo da coluna da direita), especialmente em questões que contêm imagens, gráficos, tirinhas ou tabelas.
+              - Se o início do enunciado e/ou a figura estiverem no fim da página X e o restante do enunciado/figura/comando/alternativas estiverem no início da página X+1 (ou se parte das alternativas estiver na página X e o restante na página X+1), UNIFIQUE obrigatoriamente tudo em um único objeto de questão completo ("paginaInicio": X, "paginaFim": X+1).
+              - NUNCA pule, descarte nem fragmente uma questão por estar dividida entre páginas, e NUNCA omita o trecho inicial ou a figura que ficou na página anterior!
+              - IGNORE cabeçalhos e rodapés de página (nome da escola, cabeçalho da prova, numeração de página) que apareçam entre as partes de uma questão dividida; jamais os inclua no enunciado.
+           3. LIMPEZA DO ENUNCIADO E DAS ALTERNATIVAS:
+              - Em "enunciado", remova qualquer numeração/identificador do início da questão (ex: "1)", "1.", "1ª)", "01 -", "Questão 1", etc.) e remova palavras soltas como "Alternativas:" ao final.
+              - Em "opcoes", inclua todas as alternativas existentes na questão ("A", "B", "C", "D", e "E" se houver 5 opções) SEM a letra ou prefixo (remova "A)", "a)", "(A)", "A -", "A."). Se uma alternativa for apenas uma imagem/gráfico sem texto, preencha com "[IMAGEM NA ALTERNATIVA A]" (ajustando a letra) em vez de deixá-la vazia.
+           4. PARÁGRAFOS FLUIDOS E QUEBRAS DE LINHA CORRETAS (HTML PARA SUNEDITOR):
+              - PROIBIDO copiar as quebras de linha visuais de margem/coluna do PDF! NUNCA coloque <br>, \\n ou novo <p> no meio de uma frase apenas porque a linha dobrou na margem da página, na coluna estreita ou ao lado de uma figura. Junte todas as linhas contínuas de um mesmo parágrafo com espaço simples (e reconstrua palavras separadas por hífen no fim da linha).
+              - Use tags de parágrafo <p>...</p> APENAS nas divisões reais de estrutura:
+                a) Cada parágrafo real do texto-base em seu próprio <p>...</p>;
+                b) Quando houver um texto-base/contextualização seguido do COMANDO FINAL da questão (a frase/pergunta final que solicita a resposta, ex: encerrando o contexto em "...após o início do vazamento." e iniciando o comando "O valor do coeficiente angular...", "Assinale a alternativa...", "Qual é...", "Nessas condições, determine..."), separe SEMPRE esse comando final em um novo <p>...</p>;
+                c) Títulos, créditos/fontes bibliográficas (ex: "Disponível em:...", "Fonte:...") e marcadores de imagem em <p>...</p> próprios;
+                d) Em afirmativas com algarismos romanos (I, II, III, IV, V...), listas de itens ou versos de poemas/tirinhas, coloque obrigatoriamente uma quebra (<br> ou <p>) antes de cada item ou verso para que nunca fiquem juntos na mesma linha.
            ${instrucaoImagens}
            ${instrucaoMatematica}
 
-           Retorne APENAS um array JSON estritamente neste formato:
+           Retorne APENAS um array JSON válido seguindo esta estrutura (os 2 itens abaixo são apenas exemplos de formato):
            ${formatoJsonEsperado}`
         ],
         config: { responseMimeType: 'application/json' }
       });
 
-      const jsonRetornado = JSON.parse(response.text);
-      const questoesComId = jsonRetornado.map((q) => ({
-        ...processarQuestaoExtraidaIA(q, usarLatexIA),
+      const textoJsonLimpo = (response.text || '')
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const jsonBruto = JSON.parse(textoJsonLimpo);
+      const listaBruta = Array.isArray(jsonBruto) ? jsonBruto : (jsonBruto?.questoes || []);
+
+      const questoesProcessadas = ordenarQuestoesExtraidas(
+        listaBruta.map((q) => processarQuestaoExtraidaIA(q, usarLatexIA))
+      );
+
+      const questoesComId = questoesProcessadas.map((q) => ({
+        ...q,
         id: crypto.randomUUID()
       }));
 
@@ -345,14 +466,14 @@ function Dashboard() {
         setQuestoesExtraidas(questoesComImagens);
         if (totalImagensExtraidas > 0) {
           setStatusIA(
-            `Sucesso! ${jsonRetornado.length} questões extraídas (${totalImagensExtraidas} ${totalImagensExtraidas === 1 ? 'figura recortada' : 'figuras recortadas'} automaticamente).`
+            `Sucesso! ${questoesComImagens.length} questões extraídas (${totalImagensExtraidas} ${totalImagensExtraidas === 1 ? 'figura recortada' : 'figuras recortadas'} automaticamente).`
           );
         } else {
-          setStatusIA(`Sucesso! ${jsonRetornado.length} questões prontas para revisão.`);
+          setStatusIA(`Sucesso! ${questoesComImagens.length} questões prontas para revisão.`);
         }
       } else {
         setQuestoesExtraidas(questoesComId);
-        setStatusIA(`Sucesso! ${jsonRetornado.length} questões prontas para revisão.`);
+        setStatusIA(`Sucesso! ${questoesComId.length} questões prontas para revisão.`);
       }
     } catch (erro) {
       console.error('Erro na IA:', erro);
@@ -409,13 +530,26 @@ function Dashboard() {
     const base = questoesExtraidasRef.current.find((q) => q.id === idQuestao);
     const edicao = edicoesQuestoesRef.current[idQuestao] || {};
     const enunciadoAtual = edicao.enunciado !== undefined ? edicao.enunciado : (base?.enunciado || '');
-    const paginaInicial = edicao.paginaPdf || base?.paginaPdf || 1;
+
+    const pagIni = base?.paginaInicioPdf || base?.paginaPdf || 1;
+    const pagFim = Math.max(pagIni, base?.paginaFimPdf || pagIni);
+    const paginasQuestao = [];
+    for (let p = pagIni; p <= pagFim; p++) {
+      paginasQuestao.push(p);
+    }
+
+    const paginaInicial =
+      edicao.paginaImagemRecente ||
+      base?.paginaImagemDetectada ||
+      base?.imagensIA?.[0]?.pagina ||
+      pagIni;
     const quantidadeImagensAtuais = contarImagensNoHtml(enunciadoAtual);
 
     setModalRecorteInfo({
       idQuestao,
       numeroQuestao,
       paginaInicial,
+      paginasQuestao,
       quantidadeImagensAtuais
     });
   }, []);
@@ -442,7 +576,7 @@ function Dashboard() {
       ...qMesclada,
       enunciado: novoEnunciado,
       temImagem: true,
-      paginaPdf: paginaUsada || qMesclada.paginaPdf || 1,
+      paginaImagemRecente: paginaUsada || qMesclada.paginaImagemRecente || qMesclada.paginaPdf || 1,
       imagensRecortadasCount: contarImagensNoHtml(novoEnunciado),
       versaoImagem: (questaoBase.versaoImagem || 0) + 1
     };
@@ -663,6 +797,7 @@ function Dashboard() {
         onClose={() => setModalRecorteInfo(null)}
         arquivoPdf={arquivoPdf}
         paginaInicial={modalRecorteInfo?.paginaInicial || 1}
+        paginasQuestao={modalRecorteInfo?.paginasQuestao || []}
         numeroQuestao={modalRecorteInfo?.numeroQuestao || null}
         quantidadeImagensAtuais={modalRecorteInfo?.quantidadeImagensAtuais || 0}
         onConfirmarRecorte={confirmarRecorteManual}

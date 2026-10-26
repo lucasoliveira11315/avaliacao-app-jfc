@@ -12,6 +12,7 @@ function ConteudoRecortePdf({
   onClose,
   arquivoPdf,
   paginaInicial = 1,
+  paginasQuestao = [],
   quantidadeImagensAtuais = 0,
   onConfirmarRecorte
 }) {
@@ -191,6 +192,9 @@ function ConteudoRecortePdf({
   };
 
   const temSelecaoValida = Boolean(selecao && selecao.largura >= 10 && selecao.altura >= 10);
+  const paginasDivididasValidas = Array.isArray(paginasQuestao)
+    ? paginasQuestao.filter((p) => Number.isInteger(p) && p >= 1 && p <= totalPaginas)
+    : [];
 
   return (
     <Stack gap="sm">
@@ -199,7 +203,28 @@ function ConteudoRecortePdf({
           Clique e arraste um retângulo sobre a figura, gráfico ou tabela desejada na página abaixo:
         </Text>
 
-        <Group gap="xs">
+        <Group gap="xs" wrap="wrap">
+          {paginasDivididasValidas.length > 1 && (
+            <Group gap={4}>
+              <Text size="xs" fw={600} c="grape.7">
+                Questão dividida:
+              </Text>
+              {paginasDivididasValidas.map((numPag) => (
+                <Button
+                  key={numPag}
+                  size="compact-xs"
+                  variant={paginaAtual === numPag ? 'filled' : 'light'}
+                  color="grape"
+                  type="button"
+                  disabled={carregando}
+                  onClick={() => irParaPagina(numPag)}
+                >
+                  Pág. {numPag}
+                </Button>
+              ))}
+            </Group>
+          )}
+
           <ActionIcon
             variant="default"
             type="button"
@@ -385,6 +410,7 @@ function ModalRecortePdf({
   onClose,
   arquivoPdf,
   paginaInicial = 1,
+  paginasQuestao = [],
   numeroQuestao = null,
   quantidadeImagensAtuais = 0,
   onConfirmarRecorte
@@ -404,6 +430,7 @@ function ModalRecortePdf({
           onClose={onClose}
           arquivoPdf={arquivoPdf}
           paginaInicial={paginaInicial}
+          paginasQuestao={paginasQuestao}
           quantidadeImagensAtuais={quantidadeImagensAtuais}
           onConfirmarRecorte={onConfirmarRecorte}
         />

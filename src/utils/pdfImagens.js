@@ -318,11 +318,104 @@ function normalizarBox2d(entrada) {
 }
 
 /**
+ * Inspeciona rapidamente as páginas do PDF via pdfjs-dist para identificar
+ * o total de páginas e quais páginas possuem diagramação em duas colunas.
+ */
+export async function detectarEstruturaPaginasPdf(arquivoPdf) {
+  if (!arquivoPdf) return { totalPaginas: 0, paginasDuasColunas: [] };
+
+  let pdfDoc = null;
+  try {
+    pdfDoc = await carregarDocumentoPdf(arquivoPdf);
+    const totalPaginas = pdfDoc.numPages || 0;
+    const paginasDuasColunas = [];
+
+    for (let numPag = 1; numPag <= totalPaginas; numPag++) {
+      const pagina = await pdfDoc.getPage(numPag);
+      const viewport = pagina.getViewport({ scale: 1.0 });
+      const largPag = viewport.width || 595;
+      const altPag = viewport.height || 842;
+
+      const textContent = await pagina.getTextContent();
+      const itensBrutos = textContent?.items || [];
+      if (itensBrutos.length < 10) continue;
+
+      const itensValidos = [];
+      for (const item of itensBrutos) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        const xIni = item.transform?.[4] ?? 0;
+        const yPdf = item.transform?.[5] ?? 0;
+        const yTopo = altPag - yPdf;
+        if (yTopo < altPag * 0.12 || yTopo > altPag * 0.90) continue;
+        const largItem = Math.max(item.width || 0, str.length * 3.5);
+        itensValidos.push({ yTopo, xIni, xFim: xIni + largItem, str });
+      }
+
+      itensValidos.sort((a, b) => (Math.abs(a.yTopo - b.yTopo) <= 4 ? a.xIni - b.xIni : a.yTopo - b.yTopo));
+
+      const linhas = [];
+      for (const it of itensValidos) {
+        let anexado = false;
+        for (const linha of linhas) {
+          if (Math.abs(linha.yTopo - it.yTopo) <= 5) {
+            const gap = Math.max(it.xIni - linha.xFim, linha.xIni - it.xFim);
+            const cruzaCorredorComVao =
+              gap > 10 &&
+              Math.min(linha.xFim, it.xFim) <= largPag * 0.54 &&
+              Math.max(linha.xIni, it.xIni) >= largPag * 0.46;
+
+            if (gap <= largPag * 0.06 && !cruzaCorredorComVao) {
+              linha.xIni = Math.min(linha.xIni, it.xIni);
+              linha.xFim = Math.max(linha.xFim, it.xFim);
+              linha.texto += ` ${it.str}`;
+              anexado = true;
+              break;
+            }
+          }
+        }
+        if (!anexado) {
+          linhas.push({ yTopo: it.yTopo, xIni: it.xIni, xFim: it.xFim, texto: it.str });
+        }
+      }
+
+      let linhasEsq = 0;
+      let linhasDir = 0;
+      let linhasLarguraTotal = 0;
+
+      for (const l of linhas) {
+        const largLinha = l.xFim - l.xIni;
+        if (largLinha < largPag * 0.14) continue;
+
+        if (l.xIni < largPag * 0.36 && l.xFim > largPag * 0.62) {
+          linhasLarguraTotal++;
+        } else if (l.xFim <= largPag * 0.54 && l.xIni < largPag * 0.30) {
+          linhasEsq++;
+        } else if (l.xIni >= largPag * 0.46) {
+          linhasDir++;
+        }
+      }
+
+      if (linhasEsq >= 4 && linhasDir >= 4 && linhasEsq + linhasDir > linhasLarguraTotal * 1.8) {
+        paginasDuasColunas.push(numPag);
+      }
+    }
+
+    return { totalPaginas, paginasDuasColunas };
+  } catch (erro) {
+    console.warn('Não foi possível inspecionar a estrutura de colunas do PDF:', erro);
+    return { totalPaginas: 0, paginasDuasColunas: [] };
+  } finally {
+    await destruirDocumentoPdf(pdfDoc);
+  }
+}
+
+/**
  * Extrai a lista de figuras [{ pagina, box_2d }] de um objeto de questão vindo da IA,
  * tolerando variações de estrutura de modelos leves (como gemini-flash-lite).
  */
 function extrairListaCaixasDaQuestao(q) {
-  const paginaPadrao = Number(q.paginaPdf || q.paginaImagem || q.pagina) || 1;
+  const paginaPadrao = Number(q.paginaInicioPdf || q.paginaPdf || q.paginaImagem || q.pagina) || 1;
   const resultado = [];
 
   const fontesCandidatas = [
@@ -414,7 +507,19 @@ export function recortarCaixaNormalizada(canvasPagina, boxRaw, margemPercentual 
 }
 
 export function criarTagImgHtml(dataUrl) {
-  return `<img src="${dataUrl}" alt="Figura da questão" style="max-width: 100%; height: auto; display: block; margin: 10px 0;" />`;
+  return `<img src="${dataUrl}" alt="Figura da questão" data-align="none" style="max-width: 100%; height: auto; display: block; margin: 10px 0;" />`;
+}
+
+// Garante que tags <img> fiquem no nível raiz do SunEditor (fora de <p>) e que, se uma imagem
+// estiver no final do enunciado, exista um parágrafo vazio após ela para evitar que o focusEdge(null)
+// do SunEditor tente ativar o controlador de redimensionamento durante a montagem inicial.
+function normalizarEstruturaHtmlComImagem(html = '') {
+  if (!html || typeof html !== 'string') return '';
+  let ajustado = html.replace(/<p>\s*(<img\b[^>]*>)\s*<\/p>/gi, '$1');
+  if (/<img\b[^>]*>\s*$/i.test(ajustado)) {
+    ajustado = `${ajustado}<p><br></p>`;
+  }
+  return ajustado;
 }
 
 /**
@@ -469,29 +574,66 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
 
       let novoEnunciado = q.enunciado || '';
       let extraidasComSucesso = 0;
+      let primeiraPaginaDetectada = null;
+
+      const pagIniQuestao = Number(q.paginaInicioPdf || q.paginaPdf) || 1;
+      const pagFimQuestao = Math.max(pagIniQuestao, Number(q.paginaFimPdf) || pagIniQuestao);
 
       for (let i = 0; i < listaImagens.length; i++) {
         const infoImg = listaImagens[i];
-        const paginaAlvo = infoImg?.pagina || q.paginaPdf || 1;
+        const paginaPreferida = Number(infoImg?.pagina) || pagIniQuestao;
         const box = infoImg?.box_2d;
         if (!box) continue;
 
+        // Em questões quebradas entre páginas (ex: págs. 1 e 2), caso a página indicada esteja em branco
+        // naquela coordenada, tenta também as demais páginas ocupadas pela questão.
+        const paginasTentativa = [paginaPreferida];
+        for (let p = pagIniQuestao; p <= pagFimQuestao; p++) {
+          if (!paginasTentativa.includes(p)) paginasTentativa.push(p);
+        }
+
         try {
-          const canvasPag = await obterCanvasPagina(paginaAlvo);
-          const dataUrl = recortarCaixaNormalizada(canvasPag, box);
+          let dataUrl = null;
+          let paginaEncontrada = paginaPreferida;
+
+          for (const pagTentativa of paginasTentativa) {
+            const canvasPag = await obterCanvasPagina(pagTentativa);
+            const recorte = recortarCaixaNormalizada(canvasPag, box);
+            if (recorte) {
+              dataUrl = recorte;
+              paginaEncontrada = pagTentativa;
+              break;
+            }
+          }
+
           if (!dataUrl) continue;
+
+          if (!primeiraPaginaDetectada) {
+            primeiraPaginaDetectada = paginaEncontrada;
+          }
 
           const tagImg = criarTagImgHtml(dataUrl);
           const marcadorEspecifico = `[IMAGEM_${i + 1}]`;
+          const regexParagrafoEspecifico = new RegExp(`<p>\\s*\\[IMAGEM_${i + 1}\\]\\s*<\\/p>`, 'i');
 
-          if (novoEnunciado.includes(marcadorEspecifico)) {
-            novoEnunciado = novoEnunciado.replace(marcadorEspecifico, tagImg);
+          if (regexParagrafoEspecifico.test(novoEnunciado)) {
+            novoEnunciado = novoEnunciado
+              .replace(regexParagrafoEspecifico, tagImg)
+              .replaceAll(marcadorEspecifico, '');
+          } else if (novoEnunciado.includes(marcadorEspecifico)) {
+            novoEnunciado = novoEnunciado
+              .replace(marcadorEspecifico, tagImg)
+              .replaceAll(marcadorEspecifico, '');
+          } else if (/<p>\s*\[IMAGEM_\d+\]\s*<\/p>/i.test(novoEnunciado)) {
+            novoEnunciado = novoEnunciado.replace(/<p>\s*\[IMAGEM_\d+\]\s*<\/p>/i, tagImg);
           } else if (/\[IMAGEM_\d+\]/.test(novoEnunciado)) {
             novoEnunciado = novoEnunciado.replace(/\[IMAGEM_\d+\]/, tagImg);
+          } else if (/<p>\s*\[COLE A IMAGEM AQUI\]\s*<\/p>/i.test(novoEnunciado)) {
+            novoEnunciado = novoEnunciado.replace(/<p>\s*\[COLE A IMAGEM AQUI\]\s*<\/p>/i, tagImg);
           } else if (novoEnunciado.includes('[COLE A IMAGEM AQUI]')) {
             novoEnunciado = novoEnunciado.replace('[COLE A IMAGEM AQUI]', tagImg);
           } else {
-            novoEnunciado = `${novoEnunciado}<br>${tagImg}`;
+            novoEnunciado = `${novoEnunciado}${tagImg}`;
           }
 
           extraidasComSucesso++;
@@ -500,20 +642,25 @@ export async function extrairImagensDasQuestoesPdf(arquivoPdf, questoes = []) {
         }
       }
 
-      // Se ao menos uma imagem foi recortada e inserida, remove eventuais marcadores duplicados remanescentes;
-      // caso nenhuma imagem tenha sido extraída, converte [IMAGEM_X] para [COLE A IMAGEM AQUI]
-      if (extraidasComSucesso > 0) {
+      // Se todas as imagens previstas foram recortadas, limpa eventuais marcadores duplicados remanescentes;
+      // caso alguma tenha falhado, converte o marcador pendente restante em [COLE A IMAGEM AQUI]
+      if (extraidasComSucesso >= listaImagens.length && extraidasComSucesso > 0) {
         novoEnunciado = novoEnunciado
+          .replace(/<p>\s*\[IMAGEM_\d+\]\s*<\/p>/gi, '')
           .replace(/\[IMAGEM_\d+\]/g, '')
+          .replace(/<p>\s*\[COLE A IMAGEM AQUI\]\s*<\/p>/gi, '')
           .replace(/\[COLE A IMAGEM AQUI\]/g, '');
       } else {
         novoEnunciado = normalizarMarcadoresRestantes(novoEnunciado);
       }
 
+      novoEnunciado = normalizarEstruturaHtmlComImagem(novoEnunciado);
+
       questoesAtualizadas.push({
         ...q,
         enunciado: novoEnunciado,
-        imagensRecortadasCount: extraidasComSucesso
+        imagensRecortadasCount: extraidasComSucesso,
+        paginaImagemDetectada: primeiraPaginaDetectada || listaImagens[0]?.pagina || pagIniQuestao
       });
     }
 
@@ -548,13 +695,6 @@ export function aplicarImagemNoEnunciado(enunciadoHtml = '', dataUrl, modo = 'su
   if (!dataUrl) return enunciadoHtml;
   const tagImg = criarTagImgHtml(dataUrl);
 
-  // Se houver marcador pendente de imagem, prioriza substituí-lo
-  if (/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/.test(enunciadoHtml)) {
-    return enunciadoHtml
-      .replace(/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/, tagImg)
-      .replace(/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/g, '');
-  }
-
   if (modo === 'substituir') {
     const container = document.createElement('div');
     container.innerHTML = enunciadoHtml || '';
@@ -563,11 +703,24 @@ export function aplicarImagemNoEnunciado(enunciadoHtml = '', dataUrl, modo = 'su
       const idx = Math.min(Math.max(0, indiceAlvo), imgs.length - 1);
       imgs[idx].setAttribute('src', dataUrl);
       imgs[idx].removeAttribute('srcset');
-      return container.innerHTML;
+      return normalizarEstruturaHtmlComImagem(container.innerHTML);
     }
   }
 
-  // Modo 'adicionar' ou caso ainda não exista nenhuma <img> no enunciado
-  if (!enunciadoHtml.trim()) return `<p>${tagImg}</p>`;
-  return `${enunciadoHtml}<p>${tagImg}</p>`;
+  // Se houver marcador pendente de imagem, substitui o primeiro marcador encontrado
+  // (preservando demais marcadores caso a questão possua mais de uma figura)
+  if (/<p>\s*(?:\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\])\s*<\/p>/i.test(enunciadoHtml)) {
+    return normalizarEstruturaHtmlComImagem(
+      enunciadoHtml.replace(/<p>\s*(?:\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\])\s*<\/p>/i, tagImg)
+    );
+  }
+  if (/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/.test(enunciadoHtml)) {
+    return normalizarEstruturaHtmlComImagem(
+      enunciadoHtml.replace(/\[COLE A IMAGEM AQUI\]|\[IMAGEM_\d+\]/, tagImg)
+    );
+  }
+
+  // Modo 'adicionar' sem marcador pendente ou caso ainda não exista nenhuma <img> no enunciado
+  if (!enunciadoHtml.trim()) return normalizarEstruturaHtmlComImagem(tagImg);
+  return normalizarEstruturaHtmlComImagem(`${enunciadoHtml}${tagImg}`);
 }
