@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Group, Button, Text, ActionIcon, Stack, Loader, Center, Select, Badge } from '@mantine/core';
-import { IconChevronLeft, IconChevronRight, IconCrop, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconCrop, IconPlus, IconRefresh, IconX, IconZoomIn, IconZoomOut, IconZoomReset } from '@tabler/icons-react';
 import {
   carregarDocumentoPdf,
   destruirDocumentoPdf,
@@ -25,6 +25,24 @@ function ConteudoRecortePdf({
   // Seleção retangular em coordenadas visuais (CSS px relativos ao container da página)
   const [selecao, setSelecao] = useState(null); // { x, y, largura, altura }
   const [indiceSubstituicao, setIndiceSubstituicao] = useState('0');
+
+  const [zoom, setZoom] = useState(100); // 100% a 250%
+  const alterarZoom = (novoZoom) => {
+    const zoomLimitado = Math.min(250, Math.max(100, novoZoom));
+    if (zoomLimitado === zoom) return;
+    // Ajusta proporcionalmente a seleção atual caso já exista um retângulo desenhado
+    setSelecao((atual) => {
+      if (!atual) return null;
+      const fator = zoomLimitado / zoom;
+      return {
+        x: atual.x * fator,
+        y: atual.y * fator,
+        largura: atual.largura * fator,
+        altura: atual.altura * fator
+      };
+    });
+    setZoom(zoomLimitado);
+  };
 
   const canvasRef = useRef(null);
   const containerPaginaRef = useRef(null);
@@ -225,6 +243,35 @@ function ConteudoRecortePdf({
             </Group>
           )}
 
+           <ActionIcon
+            variant="default"
+            type="button"
+            disabled={zoom <= 100 || carregando}
+            onClick={() => alterarZoom(zoom - 25)}
+            title="Diminuir zoom"
+          >
+            <IconZoomOut size={18} />
+          </ActionIcon>
+          <Badge
+            variant="outline"
+            color="gray"
+            size="lg"
+            style={{ cursor: zoom !== 100 ? 'pointer' : 'default' }}
+            onClick={() => alterarZoom(100)}
+            title="Clique para voltar a 100%"
+          >
+            {zoom}%
+          </Badge>
+          <ActionIcon
+            variant="default"
+            type="button"
+            disabled={zoom >= 250 || carregando}
+            onClick={() => alterarZoom(zoom + 25)}
+            title="Aumentar zoom"
+          >
+            <IconZoomIn size={18} />
+          </ActionIcon>
+
           <ActionIcon
             variant="default"
             type="button"
@@ -255,7 +302,7 @@ function ConteudoRecortePdf({
         style={{
           maxHeight: '62vh',
           overflowY: 'auto',
-          overflowX: 'hidden',
+          overflowX: 'auto',
           backgroundColor: '#f1f5f9',
           border: '1px solid #cbd5e1',
           borderRadius: '8px',
@@ -274,7 +321,7 @@ function ConteudoRecortePdf({
             onPointerUp={finalizarArraste}
             style={{
               position: 'relative',
-              width: '100%',
+              width: `${zoom}%`,
               overflow: 'hidden',
               cursor: carregando ? 'wait' : 'crosshair',
               userSelect: 'none',
