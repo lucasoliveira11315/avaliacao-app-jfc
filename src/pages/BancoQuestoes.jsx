@@ -16,19 +16,19 @@ function BancoQuestoes() {
   const [carregando, setCarregando] = useState(false);
 
   const [termoBusca, setTermoBusca] = useState('');
-  const [buscaAvaliacao, setBuscaAvaliacao] = useState(''); 
+  const [buscaAvaliacao, setBuscaAvaliacao] = useState('');
 
   const [editandoId, setEditandoId] = useState(null);
   const [questaoEditada, setQuestaoEditada] = useState(null);
 
   const [selecionadas, setSelecionadas] = useState([]);
   const [exibindoFormNova, setExibindoFormNova] = useState(false);
-  
+
   // ESTADO DA NOVA QUESTÃO (MÚLTIPLA OU DISCURSIVA)
   const [novaQuestao, setNovaQuestao] = useState({
     tipo: 'multipla', // 'multipla' ou 'discursiva'
-    enunciado: '', 
-    opcoes: { A: '', B: '', C: '', D: '' }, 
+    enunciado: '',
+    opcoes: { A: '', B: '', C: '', D: '' },
     respostaCorreta: 'A',
     espelhoResposta: '',
     avaliacaoId: ''
@@ -38,7 +38,7 @@ function BancoQuestoes() {
   const [modalCompartilhar, setModalCompartilhar] = useState(false);
   const [modoAcessoConfig, setModoAcessoConfig] = useState('livre');
   const [limiteAlertasConfig, setLimiteAlertasConfig] = useState(3);
-  const [tempoLimiteConfig, setTempoLimiteConfig] = useState(0); 
+  const [tempoLimiteConfig, setTempoLimiteConfig] = useState(0);
   const [dataInicioConfig, setDataInicioConfig] = useState('');
   const [dataFimConfig, setDataFimConfig] = useState('');
   const [embaralharQuestoesConfig, setEmbaralharQuestoesConfig] = useState(false);
@@ -77,15 +77,15 @@ function BancoQuestoes() {
     setQuestoes([]);
     setTermoBusca('');
     setEditandoId(null);
-    setSelecionadas([]); 
+    setSelecionadas([]);
     setExibindoFormNova(false);
-    
+
     if (tipo === 'avaliacao') setFiltroAtual({ tipo: 'avaliacao', ...avaliacao });
     else if (tipo === 'todas') setFiltroAtual({ tipo: 'todas', id: 'todas', nome: 'Todas as Questões' });
     else if (tipo === 'avulsas') setFiltroAtual({ tipo: 'avulsas', id: 'avulsas', nome: 'Questões Avulsas' });
 
     try {
-      let q = (tipo === 'avaliacao') 
+      let q = (tipo === 'avaliacao')
         ? query(collection(db, "questoes"), where("avaliacaoId", "==", avaliacao.id))
         : query(collection(db, "questoes"), where("professorId", "==", usuario.uid));
 
@@ -96,8 +96,8 @@ function BancoQuestoes() {
       });
 
       if (tipo === 'avulsas') listaQuestoes = listaQuestoes.filter(q => !q.avaliacaoId);
-      
-      listaQuestoes.sort((a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis());
+
+      listaQuestoes.sort((a, b) => a.dataCriacao.toMillis() - b.dataCriacao.toMillis());
       setQuestoes(listaQuestoes);
     } catch (erro) {
       console.error(erro);
@@ -132,7 +132,7 @@ function BancoQuestoes() {
       };
 
       await updateDoc(doc(db, "avaliacoes", filtroAtual.id), dadosAtualizados);
-      
+
       setFiltroAtual({ ...filtroAtual, ...dadosAtualizados });
       buscarAvaliacoes(usuario.uid);
       alert("Configurações salvas com sucesso!");
@@ -212,7 +212,7 @@ function BancoQuestoes() {
   const salvarNovaQuestao = async () => {
     if (!novaQuestao.enunciado) return alert("O enunciado não pode ser vazio.");
     const avaliacaoSelecionadaObj = avaliacoes.find(a => a.id === novaQuestao.avaliacaoId);
-    
+
     try {
       const dadosSalvar = {
         tipo: novaQuestao.tipo,
@@ -220,28 +220,28 @@ function BancoQuestoes() {
         opcoes: novaQuestao.tipo === 'discursiva' ? null : novaQuestao.opcoes,
         respostaCorreta: novaQuestao.tipo === 'discursiva' ? null : novaQuestao.respostaCorreta,
         espelhoResposta: novaQuestao.tipo === 'discursiva' ? novaQuestao.espelhoResposta : '',
-        avaliacaoId: novaQuestao.avaliacaoId || null, 
-        avaliacaoNome: avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null, 
-        professorId: usuario.uid, 
-        dataCriacao: new Date(), 
+        avaliacaoId: novaQuestao.avaliacaoId || null,
+        avaliacaoNome: avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null,
+        professorId: usuario.uid,
+        dataCriacao: new Date(),
         origem: 'manual_banco'
       };
 
       const docRef = await addDoc(collection(db, "questoes"), dadosSalvar);
       const questaoSalva = { id: docRef.id, ...dadosSalvar };
-      
+
       if (filtroAtual?.id === 'todas' || filtroAtual?.id === questaoSalva.avaliacaoId || (!questaoSalva.avaliacaoId && filtroAtual?.id === 'avulsas')) {
         setQuestoes([questaoSalva, ...questoes]);
       }
-      
-      setExibindoFormNova(false); 
+
+      setExibindoFormNova(false);
       setNovaQuestao({ tipo: 'multipla', enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', espelhoResposta: '', avaliacaoId: '' });
     } catch (erro) { console.error(erro); }
   };
 
   const alternarSelecao = (idQuestao) => { selecionadas.includes(idQuestao) ? setSelecionadas(selecionadas.filter(id => id !== idQuestao)) : setSelecionadas([...selecionadas, idQuestao]); };
   const alternarSelecionarTodas = () => { selecionadas.length === questoesFiltradas.length ? setSelecionadas([]) : setSelecionadas(questoesFiltradas.map(q => q.id)); };
-  
+
   const excluirSelecionadasLote = async () => {
     if (!window.confirm(`Excluir as ${selecionadas.length} questões permanentemente?`)) return;
     try {
@@ -256,20 +256,20 @@ function BancoQuestoes() {
       const docRefAv = await addDoc(collection(db, "avaliacoes"), { nome: nome, professorId: usuario.uid, dataCriacao: new Date() });
       const questoesParaCopiar = questoes.filter(q => selecionadas.includes(q.id));
       for (const q of questoesParaCopiar) {
-        await addDoc(collection(db, "questoes"), { 
+        await addDoc(collection(db, "questoes"), {
           tipo: q.tipo || 'multipla',
-          enunciado: q.enunciado, 
-          opcoes: q.opcoes || null, 
-          respostaCorreta: q.respostaCorreta || null, 
+          enunciado: q.enunciado,
+          opcoes: q.opcoes || null,
+          respostaCorreta: q.respostaCorreta || null,
           espelhoResposta: q.espelhoResposta || '',
-          avaliacaoId: docRefAv.id, 
-          avaliacaoNome: nome, 
-          professorId: usuario.uid, 
-          dataCriacao: new Date(), 
-          origem: 'copia_banco' 
+          avaliacaoId: docRefAv.id,
+          avaliacaoNome: nome,
+          professorId: usuario.uid,
+          dataCriacao: new Date(),
+          origem: 'copia_banco'
         });
       }
-      setSelecionadas([]); buscarAvaliacoes(usuario.uid); 
+      setSelecionadas([]); buscarAvaliacoes(usuario.uid);
     } catch (erro) { console.error(erro); }
   };
 
@@ -279,13 +279,13 @@ function BancoQuestoes() {
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
-      
+
       {/* MODAL CONFIGURAÇÃO DA AVALIAÇÃO */}
       {modalCompartilhar && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '12px', width: '560px', maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
             <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '20px' }}>⚙️ Configurações & Compartilhamento</h2>
-            
+
             {/* MODO DE ACESSO */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
               <strong style={{ color: '#334155', fontSize: '14px' }}>Como os alunos acessarão esta prova?</strong>
@@ -382,20 +382,20 @@ function BancoQuestoes() {
           ⬅ Voltar para o Dashboard
         </button>
       </div>
-      <hr style={{ margin: '0 0 20px 0' }}/>
+      <hr style={{ margin: '0 0 20px 0' }} />
 
       {usuario ? (
         <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start' }}>
-          
+
           <div style={{ width: '300px', backgroundColor: '#f9f9f9', padding: '15px', borderRadius: '8px', border: '1px solid #ddd' }}>
             <h2 style={{ fontSize: '16px', marginTop: 0, color: '#666' }}>Filtros Globais</h2>
             <button onClick={() => carregarQuestoes('todas')} style={estiloBotaoFiltro('todas')}>🌐 Todas as Questões</button>
             <button onClick={() => carregarQuestoes('avulsas')} style={estiloBotaoFiltro('avulsas')}>📌 Questões Avulsas</button>
-            
-            <hr style={{ margin: '15px 0', border: 'none', borderTop: '1px solid #ccc' }}/>
+
+            <hr style={{ margin: '15px 0', border: 'none', borderTop: '1px solid #ccc' }} />
             <h2 style={{ fontSize: '16px', color: '#666' }}>Por Avaliação</h2>
             <input type="text" placeholder="🔍 Buscar avaliação..." value={buscaAvaliacao} onChange={(e) => setBuscaAvaliacao(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', marginBottom: '10px', boxSizing: 'border-box' }} />
-            {avaliacoesFiltradas.map((av) => ( <button key={av.id} onClick={() => carregarQuestoes('avaliacao', av)} style={estiloBotaoFiltro(av.id)}>{av.nome}</button> ))}
+            {avaliacoesFiltradas.map((av) => (<button key={av.id} onClick={() => carregarQuestoes('avaliacao', av)} style={estiloBotaoFiltro(av.id)}>{av.nome}</button>))}
           </div>
 
           <div style={{ flex: 1, backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', minHeight: '500px' }}>
@@ -409,7 +409,7 @@ function BancoQuestoes() {
                   <h2 style={{ margin: 0, color: '#333', wordBreak: 'break-word' }}>
                     {filtroAtual.nome}
                   </h2>
-                  
+
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', width: '100%' }}>
                     {filtroAtual.tipo === 'avaliacao' && (
                       <>
@@ -432,22 +432,22 @@ function BancoQuestoes() {
                 {exibindoFormNova && (
                   <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
                     <h3 style={{ marginTop: 0, color: '#065f46' }}>Criar Questão</h3>
-                    
+
                     {/* SELETOR DO TIPO DE QUESTÃO */}
                     <div style={{ marginBottom: '15px', display: 'flex', gap: '20px', alignItems: 'center' }}>
                       <strong style={{ color: '#065f46' }}>Tipo da Questão:</strong>
                       <label style={{ cursor: 'pointer', fontWeight: 'bold', color: '#333' }}>
-                        <input type="radio" name="tipoQuestao" value="multipla" checked={novaQuestao.tipo === 'multipla'} onChange={() => setNovaQuestao({...novaQuestao, tipo: 'multipla'})} style={{ marginRight: '6px' }} />
+                        <input type="radio" name="tipoQuestao" value="multipla" checked={novaQuestao.tipo === 'multipla'} onChange={() => setNovaQuestao({ ...novaQuestao, tipo: 'multipla' })} style={{ marginRight: '6px' }} />
                         Múltipla Escolha
                       </label>
                       <label style={{ cursor: 'pointer', fontWeight: 'bold', color: '#333' }}>
-                        <input type="radio" name="tipoQuestao" value="discursiva" checked={novaQuestao.tipo === 'discursiva'} onChange={() => setNovaQuestao({...novaQuestao, tipo: 'discursiva'})} style={{ marginRight: '6px' }} />
+                        <input type="radio" name="tipoQuestao" value="discursiva" checked={novaQuestao.tipo === 'discursiva'} onChange={() => setNovaQuestao({ ...novaQuestao, tipo: 'discursiva' })} style={{ marginRight: '6px' }} />
                         Discursiva (Texto Aberto)
                       </label>
                     </div>
 
                     <div style={{ backgroundColor: 'white', marginBottom: '15px' }}>
-                      <ReactQuill theme="snow" value={novaQuestao.enunciado} onChange={(val) => setNovaQuestao({...novaQuestao, enunciado: val})} />
+                      <ReactQuill theme="snow" value={novaQuestao.enunciado} onChange={(val) => setNovaQuestao({ ...novaQuestao, enunciado: val })} />
                     </div>
 
                     {/* SE FOR MÚLTIPLA ESCOLHA */}
@@ -456,7 +456,7 @@ function BancoQuestoes() {
                         {Object.keys(novaQuestao.opcoes).map((letra) => (
                           <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
                             <strong>{letra})</strong>
-                            <input type="text" value={novaQuestao.opcoes[letra]} onChange={(e) => setNovaQuestao({...novaQuestao, opcoes: { ...novaQuestao.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                            <input type="text" value={novaQuestao.opcoes[letra]} onChange={(e) => setNovaQuestao({ ...novaQuestao, opcoes: { ...novaQuestao.opcoes, [letra]: e.target.value } })} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
                             {Object.keys(novaQuestao.opcoes).length > 2 && <button onClick={() => removerOpcaoEspecifica(letra, novaQuestao, setNovaQuestao)} style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>X</button>}
                           </div>
                         ))}
@@ -468,11 +468,11 @@ function BancoQuestoes() {
                         <label style={{ display: 'block', fontWeight: 'bold', color: '#065f46', marginBottom: '6px', fontSize: '14px' }}>
                           📝 Espelho de Resposta / Critérios de Correção (Visível apenas para o Professor):
                         </label>
-                        <textarea 
+                        <textarea
                           rows="3"
                           placeholder="Digite aqui o gabarito de orientação ou pontos essenciais esperados na resposta do aluno..."
                           value={novaQuestao.espelhoResposta}
-                          onChange={(e) => setNovaQuestao({...novaQuestao, espelhoResposta: e.target.value})}
+                          onChange={(e) => setNovaQuestao({ ...novaQuestao, espelhoResposta: e.target.value })}
                           style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '14px', boxSizing: 'border-box' }}
                         />
                       </div>
@@ -483,13 +483,13 @@ function BancoQuestoes() {
                         {novaQuestao.tipo === 'multipla' && (
                           <>
                             <strong>Correta: </strong>
-                            <select value={novaQuestao.respostaCorreta} onChange={(e) => setNovaQuestao({...novaQuestao, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px', marginRight: '20px' }}>
+                            <select value={novaQuestao.respostaCorreta} onChange={(e) => setNovaQuestao({ ...novaQuestao, respostaCorreta: e.target.value })} style={{ padding: '6px', marginLeft: '10px', marginRight: '20px' }}>
                               {Object.keys(novaQuestao.opcoes).map(letra => <option key={letra} value={letra}>{letra}</option>)}
                             </select>
                           </>
                         )}
                         <strong>Vincular à Avaliação: </strong>
-                        <select value={novaQuestao.avaliacaoId} onChange={(e) => setNovaQuestao({...novaQuestao, avaliacaoId: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>
+                        <select value={novaQuestao.avaliacaoId} onChange={(e) => setNovaQuestao({ ...novaQuestao, avaliacaoId: e.target.value })} style={{ padding: '6px', marginLeft: '10px' }}>
                           <option value="">-- Nenhuma (Avulsa) --</option>
                           {avaliacoes.map(av => <option key={av.id} value={av.id}>{av.nome}</option>)}
                         </select>
@@ -499,7 +499,7 @@ function BancoQuestoes() {
                   </div>
                 )}
 
-                <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }}/>
+                <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }} />
 
                 {questoesFiltradas.length > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', padding: '10px', backgroundColor: '#f3f4f6', borderRadius: '6px' }}>
@@ -522,21 +522,21 @@ function BancoQuestoes() {
                     <div key={q.id} style={{ border: '1px solid', borderColor: selecionadas.includes(q.id) ? '#4f46e5' : '#eee', padding: '20px', borderRadius: '8px', backgroundColor: selecionadas.includes(q.id) ? '#f5f7ff' : '#fafafa' }}>
                       {editandoId === q.id ? (
                         <div style={{ backgroundColor: 'white', padding: '15px', border: '2px solid #4f46e5', borderRadius: '8px' }}>
-                          
+
                           <div style={{ marginBottom: '15px', display: 'flex', gap: '20px', alignItems: 'center' }}>
                             <strong>Tipo:</strong>
-                            <label><input type="radio" name={`tipoEdit-${q.id}`} value="multipla" checked={(questaoEditada.tipo || 'multipla') === 'multipla'} onChange={() => setQuestaoEditada({...questaoEditada, tipo: 'multipla', opcoes: questaoEditada.opcoes || {A:'', B:''}})} /> Múltipla Escolha</label>
-                            <label><input type="radio" name={`tipoEdit-${q.id}`} value="discursiva" checked={questaoEditada.tipo === 'discursiva'} onChange={() => setQuestaoEditada({...questaoEditada, tipo: 'discursiva'})} /> Discursiva</label>
+                            <label><input type="radio" name={`tipoEdit-${q.id}`} value="multipla" checked={(questaoEditada.tipo || 'multipla') === 'multipla'} onChange={() => setQuestaoEditada({ ...questaoEditada, tipo: 'multipla', opcoes: questaoEditada.opcoes || { A: '', B: '' } })} /> Múltipla Escolha</label>
+                            <label><input type="radio" name={`tipoEdit-${q.id}`} value="discursiva" checked={questaoEditada.tipo === 'discursiva'} onChange={() => setQuestaoEditada({ ...questaoEditada, tipo: 'discursiva' })} /> Discursiva</label>
                           </div>
 
-                          <div style={{ marginBottom: '15px' }}><ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({...questaoEditada, enunciado: val})} /></div>
+                          <div style={{ marginBottom: '15px' }}><ReactQuill theme="snow" value={questaoEditada.enunciado} onChange={(val) => setQuestaoEditada({ ...questaoEditada, enunciado: val })} /></div>
 
                           {questaoEditada.tipo !== 'discursiva' ? (
                             <>
-                              {Object.keys(questaoEditada.opcoes || {}).map((letra) => (
+                              {Object.keys(questaoEditada.opcoes || {}).sort().map((letra) => (
                                 <div key={letra} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'center' }}>
                                   <strong>{letra})</strong>
-                                  <input type="text" value={questaoEditada.opcoes[letra]} onChange={(e) => setQuestaoEditada({...questaoEditada, opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value }})} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
+                                  <input type="text" value={questaoEditada.opcoes[letra]} onChange={(e) => setQuestaoEditada({ ...questaoEditada, opcoes: { ...questaoEditada.opcoes, [letra]: e.target.value } })} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px' }} />
                                   {Object.keys(questaoEditada.opcoes).length > 2 && <button onClick={() => removerOpcaoEspecifica(letra, questaoEditada, setQuestaoEditada)} style={{ padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>X</button>}
                                 </div>
                               ))}
@@ -545,7 +545,7 @@ function BancoQuestoes() {
                           ) : (
                             <div style={{ marginBottom: '15px' }}>
                               <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', fontSize: '13px' }}>Espelho de Resposta:</label>
-                              <textarea rows="3" value={questaoEditada.espelhoResposta || ''} onChange={(e) => setQuestaoEditada({...questaoEditada, espelhoResposta: e.target.value})} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                              <textarea rows="3" value={questaoEditada.espelhoResposta || ''} onChange={(e) => setQuestaoEditada({ ...questaoEditada, espelhoResposta: e.target.value })} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }} />
                             </div>
                           )}
 
@@ -554,8 +554,8 @@ function BancoQuestoes() {
                               {questaoEditada.tipo !== 'discursiva' && (
                                 <>
                                   <strong>Correta: </strong>
-                                  <select value={questaoEditada.respostaCorreta || 'A'} onChange={(e) => setQuestaoEditada({...questaoEditada, respostaCorreta: e.target.value})} style={{ padding: '6px', marginLeft: '10px' }}>
-                                    {Object.keys(questaoEditada.opcoes || {}).map(letra => <option key={letra} value={letra}>{letra}</option>)}
+                                  <select value={questaoEditada.respostaCorreta || 'A'} onChange={(e) => setQuestaoEditada({ ...questaoEditada, respostaCorreta: e.target.value })} style={{ padding: '6px', marginLeft: '10px' }}>
+                                    {Object.keys(questaoEditada.opcoes || {}).sort().map(letra => <option key={letra} value={letra}>{letra}</option>)}
                                   </select>
                                 </>
                               )}
@@ -572,7 +572,7 @@ function BancoQuestoes() {
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                               <input type="checkbox" checked={selecionadas.includes(q.id)} onChange={() => alternarSelecao(q.id)} style={{ transform: 'scale(1.3)', cursor: 'pointer' }} />
                               <span style={{ fontWeight: 'bold', color: '#555' }}>
-                                Questão {index + 1} 
+                                Questão {index + 1}
                                 <span style={{ marginLeft: '10px', fontSize: '12px', padding: '2px 8px', borderRadius: '4px', backgroundColor: q.tipo === 'discursiva' ? '#fef3c7' : '#e0e7ff', color: q.tipo === 'discursiva' ? '#b45309' : '#3730a3', fontWeight: 'bold' }}>
                                   {q.tipo === 'discursiva' ? '✏️ Discursiva' : '🔘 Múltipla Escolha'}
                                 </span>
@@ -593,16 +593,18 @@ function BancoQuestoes() {
                             </div>
                           ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                              {Object.entries(q.opcoes || {}).map(([letra, texto]) => {
-                                const isCorreta = q.respostaCorreta === letra;
-                                return (
-                                  <div key={letra} style={{ padding: '10px', borderRadius: '4px', border: '1px solid', borderColor: isCorreta ? '#34d399' : '#e5e7eb', backgroundColor: isCorreta ? '#ecfdf5' : '#fff', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                    <strong style={{ color: isCorreta ? '#059669' : '#374151' }}>{letra})</strong>
-                                    <span className="quill-content opcao-conteudo" style={{ color: isCorreta ? '#065f46' : '#111827', flex: 1 }} dangerouslySetInnerHTML={{ __html: texto }} />
-                                    {isCorreta && <span style={{ marginLeft: 'auto' }}>✅</span>}
-                                  </div>
-                                );
-                              })}
+                              {Object.entries(q.opcoes || {})
+                                .sort(([a], [b]) => a.localeCompare(b))
+                                .map(([letra, texto]) => {
+                                  const isCorreta = q.respostaCorreta === letra;
+                                  return (
+                                    <div key={letra} style={{ padding: '10px', borderRadius: '4px', border: '1px solid', borderColor: isCorreta ? '#34d399' : '#e5e7eb', backgroundColor: isCorreta ? '#ecfdf5' : '#fff', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                      <strong style={{ color: isCorreta ? '#059669' : '#374151' }}>{letra})</strong>
+                                      <span className="quill-content opcao-conteudo" style={{ color: isCorreta ? '#065f46' : '#111827', flex: 1 }} dangerouslySetInnerHTML={{ __html: texto }} />
+                                      {isCorreta && <span style={{ marginLeft: 'auto' }}>✅</span>}
+                                    </div>
+                                  );
+                                })}
                             </div>
                           )}
                         </>

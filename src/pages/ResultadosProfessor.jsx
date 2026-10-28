@@ -45,22 +45,29 @@ function ResultadosProfessor() {
       const snapQuestoes = await getDocs(qQuestoes);
       const listaQuestoes = [];
       snapQuestoes.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
+
+      listaQuestoes.sort((a, b) => {
+        const tA = a.dataCriacao?.toMillis ? a.dataCriacao.toMillis() : new Date(a.dataCriacao || 0).getTime();
+        const tB = b.dataCriacao?.toMillis ? b.dataCriacao.toMillis() : new Date(b.dataCriacao || 0).getTime();
+        return tA - tB;
+      });
+
       setQuestoes(listaQuestoes);
 
       const qSubmissoes = query(collection(db, "submissoes"), where("avaliacaoId", "==", id));
       const snapSubmissoes = await getDocs(qSubmissoes);
       const listaSubmissoes = [];
-      
+
       snapSubmissoes.forEach((d) => {
         const data = d.data();
         const dataMs = data.dataEnvio?.toMillis ? data.dataEnvio.toMillis() : new Date(data.dataEnvio).getTime();
-        
+
         listaSubmissoes.push({
           id: d.id,
           ...data,
           dataEnvioMs: dataMs,
-          dataEnvioFormatada: data.dataEnvio?.toDate 
-            ? data.dataEnvio.toDate().toLocaleString('pt-BR') 
+          dataEnvioFormatada: data.dataEnvio?.toDate
+            ? data.dataEnvio.toDate().toLocaleString('pt-BR')
             : new Date(data.dataEnvio).toLocaleString('pt-BR')
         });
       });
@@ -156,7 +163,7 @@ function ResultadosProfessor() {
     const conteudoCSV = "\uFEFF" + [cabecalhoCompleto, ...linhas].join('\n');
     const blob = new Blob([conteudoCSV], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    
+
     const link = document.createElement('a');
     link.href = url;
     const nomeLimpo = (avaliacao?.nome || 'Avaliacao').replace(/[^a-zA-Z0-9_]/g, '_');
@@ -313,11 +320,11 @@ function ResultadosProfessor() {
 
   const listaTurmasDisponiveis = Array.from(new Set(submissoes.map(s => s.turmaNome || 'Geral')));
 
-  const submissoesPorTurma = filtroTurma === 'todas' 
-    ? submissoes 
+  const submissoesPorTurma = filtroTurma === 'todas'
+    ? submissoes
     : submissoes.filter(s => (s.turmaNome || 'Geral') === filtroTurma);
 
-  const submissoesFiltradas = submissoesPorTurma.filter(s => 
+  const submissoesFiltradas = submissoesPorTurma.filter(s =>
     s.alunoNome?.toLowerCase().includes(termoBusca.toLowerCase())
   );
 
@@ -330,7 +337,7 @@ function ResultadosProfessor() {
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', padding: '20px', fontFamily: 'sans-serif' }}>
-      
+
       <style>{`
         * { box-sizing: border-box; }
         @media print {

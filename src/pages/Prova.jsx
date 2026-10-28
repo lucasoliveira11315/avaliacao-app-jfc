@@ -6,8 +6,8 @@ import { onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from
 import RelatorioSubmissao from '../components/RelatorioSubmissao';
 
 function Prova() {
-  const { id } = useParams(); 
-  
+  const { id } = useParams();
+
   const [avaliacao, setAvaliacao] = useState(null);
   const [questoes, setQuestoes] = useState([]);
   const [questoesOriginais, setQuestoesOriginais] = useState([]);
@@ -16,12 +16,12 @@ function Prova() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
 
-  const [etapa, setEtapa] = useState('acesso'); 
+  const [etapa, setEtapa] = useState('acesso');
   const [alunoNome, setAlunoNome] = useState('');
   const [usuarioLogado, setUsuarioLogado] = useState(null);
 
   const [respostasAluno, setRespostasAluno] = useState({});
-  const [questaoAtual, setQuestaoAtual] = useState(0); 
+  const [questaoAtual, setQuestaoAtual] = useState(0);
   const [tempoRestante, setTempoRestante] = useState(null);
   const [statusRascunho, setStatusRascunho] = useState('');
 
@@ -30,7 +30,7 @@ function Prova() {
   const [alertas, setAlertas] = useState(0);
   const [toast, setToast] = useState(null);
   const [telaBloqueada, setTelaBloqueada] = useState(false);
-  
+
   const telaBloqueadaRef = useRef(false);
   const provaFinalizadaRef = useRef(false);
 
@@ -52,9 +52,9 @@ function Prova() {
         setCarregando(false);
         return;
       }
-      
+
       const dadosAvaliacao = { id: docSnap.id, ...docSnap.data() };
-      if (!dadosAvaliacao.limiteAlertas) dadosAvaliacao.limiteAlertas = 3; 
+      if (!dadosAvaliacao.limiteAlertas) dadosAvaliacao.limiteAlertas = 3;
 
       const agora = new Date();
       if (dadosAvaliacao.dataInicio && agora < new Date(dadosAvaliacao.dataInicio)) {
@@ -78,11 +78,17 @@ function Prova() {
       let listaQuestoes = [];
       querySnapshot.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
 
-      setQuestoesOriginais(listaQuestoes);
+      listaQuestoes.sort((a, b) => {
+        const tA = a.dataCriacao?.toMillis ? a.dataCriacao.toMillis() : new Date(a.dataCriacao || 0).getTime();
+        const tB = b.dataCriacao?.toMillis ? b.dataCriacao.toMillis() : new Date(b.dataCriacao || 0).getTime();
+        return tA - tB;
+      });
 
       if (dadosAvaliacao.embaralharQuestoes) {
         listaQuestoes = embaralharArray(listaQuestoes);
       }
+
+      setQuestoesOriginais(listaQuestoes);
 
       if (dadosAvaliacao.embaralharOpcoes) {
         listaQuestoes = listaQuestoes.map(q => q.tipo === 'discursiva' ? q : embaralharOpcoesDaQuestao(q));
@@ -131,8 +137,8 @@ function Prova() {
       mapaExibicaoParaOriginal[novaLetra] = letraOrig;
     });
 
-    return { 
-      ...q, 
+    return {
+      ...q,
       opcoes: novasOpcoes,
       mapaExibicaoParaOriginal
     };
@@ -228,13 +234,13 @@ function Prova() {
     if (etapa !== 'prova') return;
 
     const registrarInfracao = (tipo, descricao) => {
-      if (telaBloqueadaRef.current || provaFinalizadaRef.current) return; 
+      if (telaBloqueadaRef.current || provaFinalizadaRef.current) return;
 
       const limite = avaliacao.limiteAlertas || 3;
-      
+
       setAlertas(prevAlertas => {
         const novoTotal = prevAlertas + 1;
-        
+
         setEventosAntiCola(prev => [...prev, {
           tipo, descricao, horario: new Date().toLocaleTimeString(), alertaNumero: novoTotal
         }]);
@@ -289,7 +295,7 @@ function Prova() {
       if (elem.requestFullscreen) await elem.requestFullscreen();
       else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen();
     } catch (e) { console.log(e); }
-    
+
     setTelaBloqueada(false);
     telaBloqueadaRef.current = false;
   };
@@ -401,7 +407,7 @@ function Prova() {
 
   return (
     <div style={{ backgroundColor: '#f3f4f6', minHeight: '100vh', padding: '20px', fontFamily: 'sans-serif', boxSizing: 'border-box' }}>
-      
+
       {/* BANNER TOAST DE NOTIFICAÇÃO ANTI-COLA */}
       {toast && (
         <div className="btn-no-print" style={{ position: 'fixed', top: '20px', right: '20px', backgroundColor: '#ef4444', color: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 999999, fontWeight: 'bold', borderLeft: '6px solid #991b1b' }}>
@@ -480,24 +486,24 @@ function Prova() {
       </div>
 
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-        
+
         {/* TELA DE IDENTIFICAÇÃO DO ALUNO */}
         {etapa === 'acesso' && (
           <div style={{ maxWidth: '550px', margin: '30px auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', textAlign: 'center' }}>
-            
+
             <div style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '20px', backgroundColor: modoAcessoLogin ? '#f3e8ff' : '#dcfce7', color: modoAcessoLogin ? '#6b21a8' : '#15803d', fontWeight: 'bold', fontSize: '13px', marginBottom: '15px' }}>
               {modoAcessoLogin ? '🔐 Acesso Exigindo Conta Google' : '🔓 Acesso Livre com Nome Completo'}
             </div>
 
             <h2 style={{ color: '#4f46e5', margin: '0 0 20px 0' }}>Identificação do Estudante</h2>
-            
+
             <form onSubmit={submeterIdentificacao} style={{ display: 'flex', flexDirection: 'column', gap: '18px', textAlign: 'left' }}>
-              
+
               <div>
                 <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
                   🏫 Sua Turma: <span style={{ color: '#ef4444' }}>*</span>
                 </label>
-                
+
                 {turmas.length > 0 ? (
                   <select value={turmaSelecionada} onChange={(e) => setTurmaSelecionada(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', backgroundColor: '#fff', color: '#1f2937' }}>
                     <option value="">-- Selecione sua Turma --</option>
@@ -610,20 +616,20 @@ function Prova() {
         {/* PROVA EM ANDAMENTO */}
         {etapa === 'prova' && questaoAtiva && !telaBloqueada && (
           <div className="layout-prova">
-            
+
             <div className="coluna-mapa">
               <h3 className="titulo-mapa" style={{ marginTop: 0, color: '#374151', fontSize: '16px', borderBottom: '1px solid #eee', paddingBottom: '10px', marginBottom: '15px', display: 'flex', justifyContent: 'space-between' }}>
                 <span>Mapa da Prova</span>
                 <span style={{ fontSize: '12px', color: '#666', fontWeight: 'normal' }}>{questoes.length} questões</span>
               </h3>
-              
+
               <div className="grid-mapa">
                 {questoes.map((q, idx) => {
                   const isRespondida = !!respostasAluno[q.id];
                   const isAtual = idx === questaoAtual;
-                  let bg = isRespondida ? '#10b981' : '#f3f4f6'; 
+                  let bg = isRespondida ? '#10b981' : '#f3f4f6';
                   let cor = isRespondida ? 'white' : '#4b5563';
-                  let borda = isAtual ? '3px solid #4f46e5' : '3px solid transparent'; 
+                  let borda = isAtual ? '3px solid #4f46e5' : '3px solid transparent';
 
                   return (
                     <button key={q.id} onClick={() => setQuestaoAtual(idx)} style={{ width: '100%', aspectRatio: '1/1', borderRadius: '50%', backgroundColor: bg, color: cor, border: borda, fontWeight: 'bold', fontSize: '15px', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 0 }}>
@@ -634,17 +640,17 @@ function Prova() {
               </div>
 
               <hr className="legenda-mapa" style={{ margin: '20px 0', borderColor: '#e5e7eb' }} />
-              
+
               <button onClick={finalizarProva} className="botao-enviar-mapa" style={{ width: '100%', padding: '12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '15px' }}>
                 ✅ Enviar Prova
               </button>
             </div>
 
             <div className="coluna-questao">
-              
+
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                 <h2 style={{ margin: 0, color: '#4f46e5' }}>
-                  Questão {questaoAtual + 1} 
+                  Questão {questaoAtual + 1}
                   <span style={{ fontSize: '13px', marginLeft: '10px', color: '#6b7280', fontWeight: 'normal' }}>
                     ({questaoAtiva.tipo === 'discursiva' ? '✏️ Questão Subjetiva' : '🔘 Múltipla Escolha'})
                   </span>
