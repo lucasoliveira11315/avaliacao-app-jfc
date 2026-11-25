@@ -44,6 +44,19 @@ function BancoQuestoes() {
   const [embaralharQuestoesConfig, setEmbaralharQuestoesConfig] = useState(false);
   const [embaralharOpcoesConfig, setEmbaralharOpcoesConfig] = useState(false);
   const [exibirGabaritoConfig, setExibirGabaritoConfig] = useState(true);
+  // ESTADOS: IMPORTAR QUESTÕES DO BANCO GLOBAL PARA A AVALIAÇÃO ATUAL
+  const [modalImportarBanco, setModalImportarBanco] = useState(false);
+  const [questoesBancoGlobal, setQuestoesBancoGlobal] = useState([]);
+  const [carregandoBancoGlobal, setCarregandoBancoGlobal] = useState(false);
+  const [buscaModalBanco, setBuscaModalBanco] = useState('');
+  const [filtroOrigemModal, setFiltroOrigemModal] = useState('todas'); // 'todas', 'avulsas' ou id de uma avaliação
+  const [selecionadasParaImportar, setSelecionadasParaImportar] = useState([]);
+  const [importandoQuestoes, setImportandoQuestoes] = useState(false);
+
+  // ESTADOS: ENVIAR QUESTÕES SELECIONADAS PARA UMA AVALIAÇÃO EXISTENTE
+  const [modalEnviarParaAvaliacao, setModalEnviarParaAvaliacao] = useState(false);
+  const [avaliacaoDestinoId, setAvaliacaoDestinoId] = useState('');
+  const [enviandoParaAvaliacao, setEnviandoParaAvaliacao] = useState(false);
 
   useEffect(() => {
     const cancelar = onAuthStateChanged(auth, (user) => {
@@ -273,6 +286,159 @@ function BancoQuestoes() {
     } catch (erro) { console.error(erro); }
   };
 
+  // 1) Abre o modal dentro de uma avaliação e carrega todas as questões do banco do professor
+  const abrirModalImportarDoBanco = async () => {
+    if (filtroAtual?.tipo !== 'avaliacao') return;
+    setModalImportarBanco(true);
+    setBuscaModalBanco('');
+    setFiltroOrigemModal('todas');
+    setSelecionadasParaImportar([]);
+    setCarregandoBancoGlobal(true);
+
+    try {
+      const q = query(collection(db, "questoes"), where("professorId", "==", usuario.uid));
+      const querySnapshot = await getDocs(q);
+      const lista = [];
+
+      querySnapshot.forEach((docItem) => {
+        const dados = { id: docItem.id, ...docItem.data() };
+        // Exclui os documentos que já pertencem diretamente a esta avaliação
+        if (dados.avaliacaoId !== filtroAtual.id) {
+          lista.push(dados);
+        }
+      });
+
+      lista.sort((a, b) => {
+        const tA = a.dataCriacao?.toMillis ? a.dataCriacao.toMillis() : new Date(a.dataCriacao || 0).getTime();
+        const tB = b.dataCriacao?.toMillis ? b.dataCriacao.toMillis() : new Date(b.dataCriacao || 0).getTime();
+        return tB - tA;
+      });
+
+      setQuestoesBancoGlobal(lista);
+    } catch (erro) {
+      console.error("Erro ao carregar banco global:", erro);
+      alert("Erro ao buscar questões do banco.");
+    } finally {
+      setCarregandoBancoGlobal(false);
+    }
+  };
+
+  // Verifica se uma questão do banco já foi adicionada na avaliação atual (por ID de origem ou mesmo enunciado)
+  const jaEstaNaAvaliacaoAtual = (questaoBanco) => {
+    return questoes.some(
+      (qAtual) =>
+        qAtual.questaoOrigemId === questaoBanco.id ||
+        (qAtual.enunciado || '').trim() === (questaoBanco.enunciado || '').trim()
+    );
+  };
+
+  const alternarSelecaoImportar = (idQuestao) => {
+    setSelecionadasParaImportar((prev) =>
+      prev.includes(idQuestao) ? prev.filter((id) => id !== idQuestao) : [...prev, idQuestao]
+    );
+  };
+
+  // Salva cópias independentes das questões escolhidas dentro da avaliação atual
+  const confirmarImportacaoDoBanco = async () => {
+    if (selecionadasParaImportar.length === 0) {
+      return alert("Selecione pelo menos uma questão para importar.");
+    }
+
+    setImportandoQuestoes(true);
+    try {
+      const questoesEscolhidas = questoesBancoGlobal.filter((q) =>
+        selecionadasParaImportar.includes(q.id)
+      );
+      const novasSalvas = [];
+      const tempoBase = Date.now();
+
+      for (let i = 0; i < questoesEscolhidas.length; i++) {
+        const q = questoesEscolhidas[i];
+        const novaCopia = {
+          tipo: q.tipo || 'multipla',
+          enunciado: q.enunciado,
+          opcoes: q.tipo === 'discursiva' ? null : (q.opcoes || null),
+          respostaCorreta: q.tipo === 'discursiva' ? null : (q.respostaCorreta || null),
+          espelhoResposta: q.espelhoResposta || '',
+          avaliacaoId: filtroAtual.id,
+          avaliacaoNome: filtroAtual.nome,
+          professorId: usuario.uid,
+          dataCriacao: new Date(tempoBase + i * 50),
+          origem: 'copia_banco',
+          questaoOrigemId: q.id
+        };
+
+        const docRef = await addDoc(collection(db, "questoes"), novaCopia);
+        novasSalvas.push({ id: docRef.id, ...novaCopia });
+      }
+
+      setQuestoes([...questoes, ...novasSalvas]);
+      setModalImportarBanco(false);
+      setSelecionadasParaImportar([]);
+      alert(`✅ ${novasSalvas.length} questão(ões) copiada(s) para "${filtroAtual.nome}"!`);
+    } catch (erro) {
+      console.error("Erro ao importar questões:", erro);
+      alert("Erro ao copiar questões para a avaliação.");
+    } finally {
+      setImportandoQuestoes(false);
+    }
+  };
+
+  // 2) Envia (copia) as questões selecionadas na lista atual para uma avaliação já existente
+  const abrirModalEnviarParaAvaliacao = () => {
+    const opcoesDestino = avaliacoes.filter((av) => av.id !== filtroAtual?.id);
+    if (opcoesDestino.length === 0) {
+      return alert("Você ainda não possui outra avaliação cadastrada para enviar as questões.");
+    }
+    setAvaliacaoDestinoId(opcoesDestino[0].id);
+    setModalEnviarParaAvaliacao(true);
+  };
+
+  const confirmarEnvioParaAvaliacaoExistente = async () => {
+    if (!avaliacaoDestinoId) return alert("Selecione uma avaliação de destino.");
+    const avDestino = avaliacoes.find((av) => av.id === avaliacaoDestinoId);
+    if (!avDestino) return;
+
+    setEnviandoParaAvaliacao(true);
+    try {
+      const questoesParaCopiar = questoes.filter((q) => selecionadas.includes(q.id));
+      const tempoBase = Date.now();
+
+      for (let i = 0; i < questoesParaCopiar.length; i++) {
+        const q = questoesParaCopiar[i];
+        await addDoc(collection(db, "questoes"), {
+          tipo: q.tipo || 'multipla',
+          enunciado: q.enunciado,
+          opcoes: q.tipo === 'discursiva' ? null : (q.opcoes || null),
+          respostaCorreta: q.tipo === 'discursiva' ? null : (q.respostaCorreta || null),
+          espelhoResposta: q.espelhoResposta || '',
+          avaliacaoId: avDestino.id,
+          avaliacaoNome: avDestino.nome,
+          professorId: usuario.uid,
+          dataCriacao: new Date(tempoBase + i * 50),
+          origem: 'copia_banco',
+          questaoOrigemId: q.id
+        });
+      }
+
+      setModalEnviarParaAvaliacao(false);
+      setSelecionadas([]);
+      alert(`✅ ${questoesParaCopiar.length} questão(ões) copiada(s) para a avaliação "${avDestino.nome}"!`);
+    } catch (erro) {
+      console.error("Erro ao enviar questões para avaliação:", erro);
+      alert("Erro ao copiar questões.");
+    } finally {
+      setEnviandoParaAvaliacao(false);
+    }
+  };
+
+  const questoesModalFiltradas = questoesBancoGlobal.filter((q) => {
+    const bateBusca = (q.enunciado || '').toLowerCase().includes(buscaModalBanco.toLowerCase());
+    if (!bateBusca) return false;
+    if (filtroOrigemModal === 'avulsas') return !q.avaliacaoId;
+    if (filtroOrigemModal !== 'todas') return q.avaliacaoId === filtroOrigemModal;
+    return true;
+  });
   const avaliacoesFiltradas = avaliacoes.filter(av => av.nome.toLowerCase().includes(buscaAvaliacao.toLowerCase()));
   const questoesFiltradas = questoes.filter(q => q.enunciado.toLowerCase().includes(termoBusca.toLowerCase()));
   const estiloBotaoFiltro = (idDoBotao) => ({ width: '100%', textAlign: 'left', padding: '12px', borderRadius: '6px', cursor: 'pointer', border: 'none', marginBottom: '8px', backgroundColor: filtroAtual?.id === idDoBotao ? '#eef2ff' : '#fff', color: filtroAtual?.id === idDoBotao ? '#4f46e5' : '#333', fontWeight: filtroAtual?.id === idDoBotao ? 'bold' : 'normal', borderLeft: filtroAtual?.id === idDoBotao ? '4px solid #4f46e5' : '1px solid #ddd', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' });
@@ -371,6 +537,178 @@ function BancoQuestoes() {
         </div>
       )}
 
+      {/* MODAL 1: IMPORTAR QUESTÕES DO BANCO GLOBAL PARA A AVALIAÇÃO ATUAL */}
+      {modalImportarBanco && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '12px', width: '800px', maxWidth: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+              <h2 style={{ margin: 0, color: '#1e293b', fontSize: '20px' }}>
+                📥 Importar Questões do Banco para "{filtroAtual?.nome}"
+              </h2>
+              <button onClick={() => setModalImportarBanco(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#64748b' }}>✖</button>
+            </div>
+
+            {/* BARRA DE BUSCA E FILTRO DE ORIGEM */}
+            <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                placeholder="🔍 Buscar palavra no enunciado..."
+                value={buscaModalBanco}
+                onChange={(e) => setBuscaModalBanco(e.target.value)}
+                style={{ flex: 1, minWidth: '220px', padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <select
+                value={filtroOrigemModal}
+                onChange={(e) => setFiltroOrigemModal(e.target.value)}
+                style={{ padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }}
+              >
+                <option value="todas">🌐 Todas do Banco</option>
+                <option value="avulsas">📌 Apenas Avulsas</option>
+                {avaliacoes
+                  .filter((av) => av.id !== filtroAtual?.id)
+                  .map((av) => (
+                    <option key={av.id} value={av.id}>📁 {av.nome}</option>
+                  ))}
+              </select>
+            </div>
+
+            {/* LISTA DE QUESTÕES DO BANCO */}
+            <div style={{ flex: 1, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', backgroundColor: '#f8fafc', marginBottom: '15px' }}>
+              {carregandoBancoGlobal ? (
+                <p style={{ textAlign: 'center', color: '#64748b' }}>Carregando questões do banco...</p>
+              ) : questoesModalFiltradas.length === 0 ? (
+                <p style={{ textAlign: 'center', color: '#64748b' }}>Nenhuma questão encontrada com este filtro.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {questoesModalFiltradas.map((q) => {
+                    const jaAdicionada = jaEstaNaAvaliacaoAtual(q);
+                    const estaSelecionada = selecionadasParaImportar.includes(q.id);
+
+                    return (
+                      <div
+                        key={q.id}
+                        onClick={() => !jaAdicionada && alternarSelecaoImportar(q.id)}
+                        style={{
+                          padding: '14px',
+                          borderRadius: '8px',
+                          border: '1px solid',
+                          borderColor: estaSelecionada ? '#4f46e5' : '#e2e8f0',
+                          backgroundColor: jaAdicionada ? '#f1f5f9' : estaSelecionada ? '#eef2ff' : '#fff',
+                          opacity: jaAdicionada ? 0.65 : 1,
+                          cursor: jaAdicionada ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <input
+                              type="checkbox"
+                              disabled={jaAdicionada}
+                              checked={estaSelecionada}
+                              onChange={() => { }}
+                              style={{ transform: 'scale(1.2)', cursor: jaAdicionada ? 'not-allowed' : 'pointer' }}
+                            />
+                            <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', backgroundColor: q.tipo === 'discursiva' ? '#fef3c7' : '#e0e7ff', color: q.tipo === 'discursiva' ? '#b45309' : '#3730a3', fontWeight: 'bold' }}>
+                              {q.tipo === 'discursiva' ? '✏️ Discursiva' : '🔘 Múltipla Escolha'}
+                            </span>
+                            <span style={{ fontSize: '12px', color: '#64748b', backgroundColor: '#e2e8f0', padding: '2px 8px', borderRadius: '4px' }}>
+                              {q.avaliacaoNome ? `📁 ${q.avaliacaoNome}` : '📌 Avulsa'}
+                            </span>
+                          </div>
+
+                          {jaAdicionada && (
+                            <span style={{ fontSize: '12px', color: '#059669', fontWeight: 'bold' }}>
+                              ✅ Já está nesta avaliação
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          className="quill-content"
+                          style={{ fontSize: '14px', color: '#1e293b' }}
+                          dangerouslySetInnerHTML={{ __html: q.enunciado }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* RODAPÉ DO MODAL */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '14px', color: '#475569', fontWeight: 'bold' }}>
+                {selecionadasParaImportar.length} questão(ões) selecionada(s)
+              </span>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  onClick={() => setModalImportarBanco(false)}
+                  style={{ padding: '10px 18px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: 'white', cursor: 'pointer' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={confirmarImportacaoDoBanco}
+                  disabled={selecionadasParaImportar.length === 0 || importandoQuestoes}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: selecionadasParaImportar.length === 0 ? '#94a3b8' : '#4f46e5',
+                    color: 'white',
+                    fontWeight: 'bold',
+                    cursor: selecionadasParaImportar.length === 0 ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {importandoQuestoes ? 'Copiando...' : `➕ Copiar para Avaliação (${selecionadasParaImportar.length})`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: ENVIAR QUESTÕES SELECIONADAS PARA UMA AVALIAÇÃO EXISTENTE */}
+      {modalEnviarParaAvaliacao && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '12px', width: '460px', maxWidth: '100%', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
+            <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '18px' }}>
+              📥 Enviar {selecionadas.length} questão(ões) para Avaliação
+            </h2>
+            <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '15px' }}>
+              Será criada uma cópia independente das questões selecionadas dentro da avaliação escolhida:
+            </p>
+
+            <select
+              value={avaliacaoDestinoId}
+              onChange={(e) => setAvaliacaoDestinoId(e.target.value)}
+              style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1', marginBottom: '20px', fontSize: '14px' }}
+            >
+              {avaliacoes
+                .filter((av) => av.id !== filtroAtual?.id)
+                .map((av) => (
+                  <option key={av.id} value={av.id}>{av.nome}</option>
+                ))}
+            </select>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                onClick={() => setModalEnviarParaAvaliacao(false)}
+                style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: 'white', cursor: 'pointer' }}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={confirmarEnvioParaAvaliacaoExistente}
+                disabled={enviandoParaAvaliacao}
+                style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', backgroundColor: '#4f46e5', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                {enviandoParaAvaliacao ? 'Copiando...' : '✅ Confirmar Cópia'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style>{`
         .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; overflow-x: hidden; }
         .quill-content img { max-width: 100%; height: auto; display: block; margin-top: 10px; }
@@ -421,6 +759,12 @@ function BancoQuestoes() {
                     <button onClick={() => setExibindoFormNova(!exibindoFormNova)} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}>
                       {exibindoFormNova ? 'Cancelar' : '➕ Nova Questão Manual'}
                     </button>
+
+                    {filtroAtual.tipo === 'avaliacao' && (
+                      <button onClick={abrirModalImportarDoBanco} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eef2ff', color: '#4f46e5', border: '1px solid #a5b4fc', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}>
+                        📥 Importar do Banco
+                      </button>
+                    )}
 
                     {filtroAtual.tipo === 'avaliacao' && (
                       <button onClick={excluirAvaliacaoAtual} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>🗑️ Excluir Avaliação</button>
@@ -501,19 +845,17 @@ function BancoQuestoes() {
 
                 <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }} />
 
-                {questoesFiltradas.length > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', padding: '10px', backgroundColor: '#f3f4f6', borderRadius: '6px' }}>
-                    <div>
-                      <input type="checkbox" id="selecionarTodas" checked={selecionadas.length === questoesFiltradas.length && questoesFiltradas.length > 0} onChange={alternarSelecionarTodas} style={{ marginRight: '10px', transform: 'scale(1.2)' }} />
-                      <label htmlFor="selecionarTodas" style={{ fontWeight: 'bold', cursor: 'pointer' }}>Selecionar Todas</label>
-                      <span style={{ marginLeft: '15px', color: '#555' }}>({selecionadas.length})</span>
-                    </div>
-                    {selecionadas.length > 0 && (
-                      <div style={{ display: 'flex', gap: '10px' }}>
-                        <button onClick={criarAvaliacaoDasSelecionadas} style={{ padding: '8px 16px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>📑 Criar Avaliação com Selecionadas</button>
-                        <button onClick={excluirSelecionadasLote} style={{ padding: '8px 16px', backgroundColor: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>🗑️ Excluir Selecionadas</button>
-                      </div>
-                    )}
+                {selecionadas.length > 0 && (
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <button onClick={abrirModalEnviarParaAvaliacao} style={{ padding: '8px 16px', backgroundColor: '#0ea5e9', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                      📥 Enviar para Avaliação Existente
+                    </button>
+                    <button onClick={criarAvaliacaoDasSelecionadas} style={{ padding: '8px 16px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                      📑 Criar Avaliação com Selecionadas
+                    </button>
+                    <button onClick={excluirSelecionadasLote} style={{ padding: '8px 16px', backgroundColor: '#ef4444', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                      🗑️ Excluir Selecionadas
+                    </button>
                   </div>
                 )}
 
