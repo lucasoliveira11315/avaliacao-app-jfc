@@ -432,6 +432,7 @@ function Dashboard() {
                 d) Em afirmativas com algarismos romanos (I, II, III, IV, V...), listas de itens ou versos de poemas/tirinhas, coloque obrigatoriamente uma quebra (<br> ou <p>) antes de cada item ou verso para que nunca fiquem juntos na mesma linha.
            ${instrucaoImagens}
            ${instrucaoMatematica}
+           7. GABARITO: Use o gabarito do PDF quando existir; caso contrário, resolva a questão para determinar a alternativa correta. Em "respostaCorreta", retorne somente a letra correspondente a uma chave de "opcoes" (ex: "C"), sem explicações. Se não for possível determinar a resposta, retorne null; nunca utilize "A" como valor padrão.
 
            Retorne APENAS um array JSON válido seguindo esta estrutura (os 2 itens abaixo são apenas exemplos de formato):
            ${formatoJsonEsperado}`
@@ -603,6 +604,13 @@ function Dashboard() {
     const questoesValidas = questoesMescladas.filter((q) => !htmlEstaVazio(q.enunciado));
     if (questoesValidas.length === 0) {
       alert('Nenhuma questão preenchida para salvar.');
+      return;
+    }
+    const semGabarito = questoesValidas.filter((q) =>
+      q.tipo !== 'discursiva' && !Object.hasOwn(q.opcoes || {}, q.respostaCorreta)
+    );
+    if (semGabarito.length > 0) {
+      alert(`Selecione a alternativa correta das ${semGabarito.length} questão(ões) sem gabarito antes de salvar o lote.`);
       return;
     }
 

@@ -2,9 +2,7 @@ import katex from 'katex';
 
 // ============================================================================
 // MODELO ÚNICO E UTILITÁRIOS DE QUESTÕES
-// Se no futuro você quiser adicionar um campo novo (ex: dificuldade: 'media'),
-// basta incluí-lo em ESTADO_INICIAL_QUESTAO e adicionar o componente visual
-// no FormularioQuestao.jsx.
+// Novos campos persistidos devem ser declarados também em formatarQuestaoParaBanco.
 // ============================================================================
 
 export const ESTADO_INICIAL_QUESTAO = {
@@ -73,20 +71,28 @@ const MAPA_SOBRESCRITO = {
   '-': '⁻'
 };
 
+// Preserva as tags e seus atributos, inclusive valores contendo > entre aspas.
+function transformarTextoHtml(html, transformar) {
+  return html.split(/(<!--[\s\S]*?-->|<\/?[a-z](?:"[^"]*"|'[^']*'|[^'">])*>)/gi)
+    .map((trecho, indice) => indice % 2 === 0 ? transformar(trecho) : trecho)
+    .join('');
+}
+
 // Converte notações de potência simples (ex: x^2, x^{2}, 10^-3) para caracteres sobrescritos Unicode (x², 10⁻³)
 export function converterExpoentesParaUnicode(texto = '') {
   if (!texto || typeof texto !== 'string') return '';
-  return texto.replace(/\^\{?([+-]?\d+)\}?/g, (_, exp) =>
-    exp
-      .split('')
-      .map((ch) => MAPA_SOBRESCRITO[ch] || ch)
-      .join('')
+  return transformarTextoHtml(texto, (trecho) =>
+    trecho.replace(/\^(?:\{([+-]?\d+)\}|([+-]?\d+))/g, (_, entreChaves, simples) =>
+      Array.from(entreChaves ?? simples, (ch) => MAPA_SOBRESCRITO[ch]).join('')
+    )
   );
 }
 
 // Normaliza macros matemáticos em português (ex: \sen -> \sin, \tg -> \tan) e % não escapado
-function normalizarExpressaoLatex(expressao = '') {
+export function normalizarExpressaoLatex(expressao = '') {
   return String(expressao || '')
+    .replace(/\$lt;/g, '<')
+    .replace(/\$gt;/g, '>')
     .replace(/\\sen(?![a-zA-Z])/g, '\\sin')
     .replace(/\\tg(?![a-zA-Z])/g, '\\tan')
     .replace(/\\cotg(?![a-zA-Z])/g, '\\cot')
@@ -138,48 +144,32 @@ function renderizarExpressaoKatex(expressaoRaw = '') {
   }
 }
 
-// Converte expressões LaTeX ($$...$$, $...$, \[...\], \(...\)) para a estrutura HTML do SunEditor,
-// protegendo símbolos monetários (como R$ 110,00 ou US$ 50) para nunca confundi-los com LaTeX.
-export function converterLatexParaSunEditor(html = '') {
-  if (!html || typeof html !== 'string') return '';
-
+function comMoedasProtegidas(texto, transformar) {
   const TOKEN_MOEDA = '\u0000MOEDA_CIFRAO\u0000';
-  // Protege R$, US$, C$, etc. antes de procurar delimitadores $...$
-  let processado = html.replace(/\b(R|US|U\$S|C)\s*\$/gi, `$1${TOKEN_MOEDA}`);
-
-  // 1. Converte blocos com cifrão duplo: $$...$$
-  processado = processado.replace(/\$\$([\s\S]+?)\$\$/g, (match, formula) => {
-    if (/<\/?(?:p|div|br|img|table|ul|ol|li)\b/i.test(formula)) return match;
-    return renderizarExpressaoKatex(formula);
-  });
-
-  // 2. Converte delimitadores LaTeX \[...\] e \(...\) caso a IA os utilize
-  processado = processado.replace(/\\\[([\s\S]+?)\\\]/g, (match, formula) => {
-    if (/<\/?(?:p|div|br|img|table|ul|ol|li)\b/i.test(formula)) return match;
-    return renderizarExpressaoKatex(formula);
-  });
-  processado = processado.replace(/\\\(([\s\S]+?)\\\)/g, (match, formula) => {
-    if (/<\/?(?:p|div|br|img|table|ul|ol|li)\b/i.test(formula)) return match;
-    return renderizarExpressaoKatex(formula);
-  });
-
-  // 3. Converte expressões com cifrão simples: $...$ (sem atravessar tags HTML < > ou quebras de linha)
-  processado = processado.replace(/\$(?!\s*\d+[.,]\d+)([^$\n<>]+?)\$/g, (_, formula) =>
-    renderizarExpressaoKatex(formula)
-  );
-
-  return processado.replaceAll(TOKEN_MOEDA, '$');
+  const protegido = texto.replace(/\b(R|US|U\$S|C)\s*\$/gi, `$1${TOKEN_MOEDA}`);
+  return transformar(protegido).replaceAll(TOKEN_MOEDA, '$');
 }
 
-// Remove delimitadores LaTeX ($$...$$ ou $...$) no modo Texto Limpo, preservando R$
-function removerDelimitadoresLatex(texto = '') {
-  if (!texto || typeof texto !== 'string') return '';
-  const TOKEN_MOEDA = '\u0000MOEDA_CIFRAO\u0000';
-  let processado = texto.replace(/\b(R|US|U\$S|C)\s*\$/gi, `$1${TOKEN_MOEDA}`);
-  processado = processado.replace(/\$\$([\s\S]+?)\$\$/g, (_, f) => (f || '').trim());
-  processado = processado.replace(/\$(?!\s*\d+[.,]\d+)([^\n$]+?)\$/g, (_, f) => (f || '').trim());
-  processado = processado.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1/$2');
-  return processado.replaceAll(TOKEN_MOEDA, '$');
+// Um único passe evita reprocessar o HTML das fórmulas recém-renderizadas.
+function transformarFormulas(texto, transformar) {
+  return transformarTextoHtml(texto, (trecho) => comMoedasProtegidas(trecho, (protegido) =>
+    protegido.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s*\d+[.,]\d+)([^$\n<>]+?)\$/g,
+      (_, bloco, colchetes, parenteses, inline) => transformar(bloco ?? colchetes ?? parenteses ?? inline))
+  ));
+}
+
+// Converte $$...$$, $...$, \[...\] e \(...\), preservando atributos HTML e moedas.
+export function converterLatexParaSunEditor(html = '') {
+  if (!html || typeof html !== 'string') return '';
+  return transformarFormulas(html, renderizarExpressaoKatex);
+}
+
+function processarConteudoMatematico(texto, usarLatex) {
+  if (usarLatex) return converterLatexParaSunEditor(texto);
+  const semDelimitadores = transformarFormulas(texto, (formula) => formula.trim());
+  return converterExpoentesParaUnicode(transformarTextoHtml(semDelimitadores, (trecho) =>
+    trecho.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1/$2')
+  ));
 }
 
 function extrairTextoVisivelPlano(fragmentoHtml = '') {
@@ -192,13 +182,11 @@ function extrairTextoVisivelPlano(fragmentoHtml = '') {
 
 function removerEspacoAntesDePontuacaoAposFormula(texto = '') {
   if (!texto) return '';
-  const TOKEN_MOEDA = '\u0000MOEDA_CIFRAO\u0000';
-  return texto
-    .replace(/\b(R|US|U\$S|C)\s*\$/gi, `$1${TOKEN_MOEDA}`)
-    .replace(/(\$\$[\s\S]+?\$\$|\$(?!\s*\d+[.,]\d+)[^\n$]+?\$)\s+([,.;:?!)\]])/g, '$1$2')
-    .replaceAll(TOKEN_MOEDA, '$');
+  return transformarTextoHtml(texto, (trecho) => comMoedasProtegidas(trecho, (protegido) =>
+    protegido.replace(/(\$\$[\s\S]+?\$\$|\$(?!\s*\d+[.,]\d+)[^\n$]+?\$)\s+([,.;:?!)\]])/g, '$1$2')
+  ));
 }
-// no meio de uma frase em prosa (que deve virar espaço), preservando poemas, listas, itens I/II/III e parágrafos.
+// Identifica quebras de coluna no meio da prosa, preservando poemas, listas e parágrafos.
 function ehQuebraVisualNoMeioDaFrase(htmlAntes = '', htmlDepois = '') {
   if (/<(?:img|table|ul|ol|blockquote|hr)\b/i.test(htmlAntes) || /<(?:img|table|ul|ol|blockquote|hr)\b/i.test(htmlDepois)) {
     return false;
@@ -252,7 +240,8 @@ function ehQuebraVisualNoMeioDaFrase(htmlAntes = '', htmlDepois = '') {
     );
   const ehProsa = antes.length >= 42 || depois.length >= 42;
 
-  return iniciaComFormulaOuMoedaInline || terminaComConector || ehProsa;
+  const temHifenDiscricionario = /\p{L}\u00ad$/u.test(antes) && /^\p{Ll}/u.test(depois);
+  return temHifenDiscricionario || iniciaComFormulaOuMoedaInline || terminaComConector || ehProsa;
 }
 
 // Normaliza quebras de linha e parágrafos vindos da IA antes de converter LaTeX:
@@ -290,23 +279,30 @@ export function limparQuebrasDeLinhaEnunciado(html = '') {
 
   // Avalia cada <br> individualmente e desfaz quebras visuais de margem/coluna no meio de frases
   const partesBr = texto.split(/<br\s*\/?>/i);
+  const separadorBloco = /<\/?(?:p|div|li|ul|ol|table|blockquote)[^>]*>|\uE000DUPLO_BR\uE000/i;
   if (partesBr.length > 1) {
-    let reconstruido = partesBr[0];
+    const reconstruido = [partesBr[0]];
+    let segmentoAnterior = partesBr[0].split(separadorBloco).at(-1) || '';
     for (let i = 1; i < partesBr.length; i++) {
       const prox = partesBr[i];
-      const segmentoAnterior = reconstruido.split(/<\/?(?:p|div|li|ul|ol|table|blockquote)[^>]*>|<br>|\uE000DUPLO_BR\uE000/i).pop() || '';
-      const segmentoPosterior = prox.split(/<\/?(?:p|div|li|ul|ol|table|blockquote)[^>]*>|\uE000DUPLO_BR\uE000/i)[0] || '';
+      const segmentos = prox.split(separadorBloco);
 
-      if (ehQuebraVisualNoMeioDaFrase(segmentoAnterior, segmentoPosterior)) {
-        const esqSemEspaco = reconstruido.replace(/\s+$/, '');
-        const dirSemEspaco = prox.replace(/^\s+/, '');
-        const separador = /[a-záàâãéêíóôõúçA-ZÁÀÂÃÉÊÍÓÔÕÚÇ]-$/.test(esqSemEspaco) ? '' : ' ';
-        reconstruido = `${esqSemEspaco}${separador}${dirSemEspaco}`;
+      if (ehQuebraVisualNoMeioDaFrase(segmentoAnterior, segmentos[0])) {
+        // Só o hífen discricionário (U+00AD) indica uma divisão descartável.
+        // O hífen comum permanece para preservar palavras compostas como guarda-chuva.
+        const ultimo = reconstruido.length - 1;
+        const semEspaco = reconstruido[ultimo].trimEnd();
+        const separador = /\p{L}[-\u00ad]$/u.test(semEspaco) ? '' : ' ';
+        reconstruido[ultimo] = semEspaco.replace(/\u00ad$/, '');
+        reconstruido.push(separador, prox.trimStart());
+        segmentoAnterior = segmentos.length > 1 ? segmentos.at(-1)
+          : `${segmentoAnterior.trimEnd().replace(/\u00ad$/, '')}${separador}${prox.trimStart()}`;
       } else {
-        reconstruido = `${reconstruido}<br>${prox}`;
+        reconstruido.push('<br>', prox);
+        segmentoAnterior = segmentos.at(-1) || '';
       }
     }
-    texto = reconstruido;
+    texto = reconstruido.join('');
   }
 
   // Restaura quebras duplas como separação limpa
@@ -317,25 +313,18 @@ export function limparQuebrasDeLinhaEnunciado(html = '') {
   }
 
   // Remove espaços múltiplos comuns fora de tags e espaços soltos antes de pontuação após delimitadores LaTeX
-  texto = removerEspacoAntesDePontuacaoAposFormula(texto)
-    .replace(/ {2,}/g, ' ')
-    .replace(/<p>\s*<\/p>/gi, '');
+  texto = transformarTextoHtml(removerEspacoAntesDePontuacaoAposFormula(texto), (trecho) =>
+    trecho.replace(/ {2,}/g, ' ')
+  ).replace(/<p>\s*<\/p>/gi, '');
 
   return texto.trim();
 }
 
 export function extrairNumeroQuestao(valor) {
-  if (typeof valor === 'number' && Number.isFinite(valor) && valor > 0) {
-    return Math.trunc(valor);
-  }
-  if (typeof valor === 'string') {
-    const match = valor.match(/\d+/);
-    if (match) {
-      const n = parseInt(match[0], 10);
-      if (n > 0) return n;
-    }
-  }
-  return null;
+  const numero = typeof valor === 'number'
+    ? Math.trunc(valor)
+    : typeof valor === 'string' ? Number(valor.match(/\d+/)?.[0]) : NaN;
+  return Number.isFinite(numero) && numero > 0 ? numero : null;
 }
 
 function normalizarColunaPdf(colunaRaw) {
@@ -361,22 +350,19 @@ function obterPesoColuna(coluna) {
 export function ordenarQuestoesExtraidas(questoes = []) {
   if (!Array.isArray(questoes) || questoes.length <= 1) return questoes;
 
-  const indexadas = questoes.map((q, idx) => ({
-    ...q,
-    _idxOriginal: idx
+  const indexadas = questoes.map((questao, indice) => ({
+    questao,
+    indice,
+    pagina: questao.paginaInicioPdf || questao.paginaPdf || 1,
+    coluna: obterPesoColuna(questao.colunaPdf),
+    numero: extrairNumeroQuestao(questao.numeroOriginal)
   }));
 
   // Passo 1: dentro de cada página inicial, desfaz eventual intercalação horizontal esquerda-direita em PDFs de 2 colunas
-  const preOrdenadas = [...indexadas].sort((a, b) => {
-    const pagA = a.paginaInicioPdf || a.paginaPdf || 1;
-    const pagB = b.paginaInicioPdf || b.paginaPdf || 1;
-    if (pagA !== pagB) return pagA - pagB;
-
-    const colA = obterPesoColuna(a.colunaPdf);
-    const colB = obterPesoColuna(b.colunaPdf);
-    if (colA !== colB && colA > 0 && colB > 0) return colA - colB;
-
-    return a._idxOriginal - b._idxOriginal;
+  indexadas.sort((a, b) => {
+    if (a.pagina !== b.pagina) return a.pagina - b.pagina;
+    if (a.coluna !== b.coluna && a.coluna > 0 && b.coluna > 0) return a.coluna - b.coluna;
+    return a.indice - b.indice;
   });
 
   // Passo 2: agrupa em blocos contínuos de numeração (caso a prova reinicie 1..N em outra disciplina)
@@ -384,125 +370,73 @@ export function ordenarQuestoesExtraidas(questoes = []) {
   let blocoAtual = 0;
   const vistosNoBloco = new Set();
   let ultimoNumeroConhecido = 0;
+  let temAlgumNumero = false;
 
-  const comChaves = preOrdenadas.map((q) => {
-    const num = extrairNumeroQuestao(q.numeroOriginal);
-    let chaveNumero;
-
-    if (num !== null) {
-      if (vistosNoBloco.has(num)) {
+  for (const item of indexadas) {
+    if (item.numero !== null) {
+      temAlgumNumero = true;
+      if (vistosNoBloco.has(item.numero)) {
         blocoAtual++;
         vistosNoBloco.clear();
       }
-      vistosNoBloco.add(num);
-      ultimoNumeroConhecido = num;
-      chaveNumero = num;
-    } else {
-      chaveNumero = ultimoNumeroConhecido + 0.5;
+      vistosNoBloco.add(item.numero);
+      ultimoNumeroConhecido = item.numero;
     }
+    item.bloco = blocoAtual;
+    item.chaveNumero = item.numero ?? ultimoNumeroConhecido + 0.5;
+  }
 
-    return {
-      ...q,
-      _bloco: blocoAtual,
-      _chaveNumero: chaveNumero
-    };
-  });
+  if (temAlgumNumero) {
+    indexadas.sort((a, b) => a.bloco - b.bloco || a.chaveNumero - b.chaveNumero ||
+      a.pagina - b.pagina || a.coluna - b.coluna || a.indice - b.indice);
+  }
 
-  const temAlgumNumero = comChaves.some((q) => extrairNumeroQuestao(q.numeroOriginal) !== null);
+  return indexadas.map((item) => item.questao);
+}
 
-  const ordenadas = temAlgumNumero
-    ? [...comChaves].sort((a, b) => {
-        if (a._bloco !== b._bloco) return a._bloco - b._bloco;
-        if (a._chaveNumero !== b._chaveNumero) return a._chaveNumero - b._chaveNumero;
-        const pagA = a.paginaInicioPdf || a.paginaPdf || 1;
-        const pagB = b.paginaInicioPdf || b.paginaPdf || 1;
-        if (pagA !== pagB) return pagA - pagB;
-        const colA = obterPesoColuna(a.colunaPdf);
-        const colB = obterPesoColuna(b.colunaPdf);
-        if (colA !== colB) return colA - colB;
-        return a._idxOriginal - b._idxOriginal;
-      })
-    : comChaves;
+function extrairLetraAlternativa(valor) {
+  if (typeof valor !== 'string') return null;
+  const texto = valor.replace(/<[^>]*>/g, '').trim();
+  const letra = texto.match(/^(?:(?:alternativa|opção|opcao|letra|resposta(?:\s+correta)?|gabarito)\s*[:=-]?\s*)*[([]?\s*([a-z])(?=$|[\s).:\]-])/i)?.[1];
+  return letra ? letra.toUpperCase() : null;
+}
 
-  return ordenadas.map((q) => {
-    const copia = { ...q };
-    delete copia._idxOriginal;
-    delete copia._bloco;
-    delete copia._chaveNumero;
-    return copia;
-  });
+function normalizarAlternativas(opcoes, usarLatex) {
+  const entradas = Array.isArray(opcoes)
+    ? opcoes.slice(0, 26).map((valor, indice) => [String.fromCharCode(65 + indice), valor])
+    : Object.entries(opcoes && typeof opcoes === 'object' ? opcoes : {})
+      .sort(([a], [b]) => a.trim().toUpperCase().localeCompare(b.trim().toUpperCase()));
+  const opcoesLimpa = {};
+  for (const [letraRaw, valor] of entradas) {
+    if (valor === null || valor === undefined) continue;
+    const letra = extrairLetraAlternativa(letraRaw);
+    // Campos vazios não devem esconder um texto válido em outra propriedade; zero é válido.
+    const conteudo = typeof valor === 'object'
+      ? [valor.texto, valor.text, valor.valor].find((campo) =>
+        campo !== null && campo !== undefined && typeof campo !== 'object' && String(campo).trim() !== '')
+      : valor;
+    const textoBruto = typeof conteudo === 'object' ? '' : String(conteudo ?? '');
+    const textoOpcao = transformarTextoHtml(normalizarCaracteresMatematicos(textoBruto), (trecho) =>
+      trecho.replace(/[\r\n]+/g, ' ').replace(/ {2,}/g, ' ')
+    ).trim();
+    if (!letra || !textoOpcao) continue;
+    opcoesLimpa[letra] = processarConteudoMatematico(
+      removerEspacoAntesDePontuacaoAposFormula(textoOpcao), usarLatex
+    );
+  }
+  return Object.keys(opcoesLimpa).length >= 2 ? opcoesLimpa : { ...ESTADO_INICIAL_QUESTAO.opcoes };
 }
 
 // Normaliza e formata uma questão recém-extraída pela IA de acordo com o modo escolhido (LaTeX ou Texto Limpo)
 export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
   const qSegura = questao && typeof questao === 'object' ? questao : {};
-
-  let enunciadoProcessado = normalizarCaracteresMatematicos(
-    typeof qSegura.enunciado === 'string' ? qSegura.enunciado : String(qSegura.enunciado || '')
-  );
-  enunciadoProcessado = limparQuebrasDeLinhaEnunciado(enunciadoProcessado);
-
-  if (usarLatex) {
-    enunciadoProcessado = converterLatexParaSunEditor(enunciadoProcessado);
-  } else {
-    // No modo texto puro, remove eventuais blocos $$...$$ / $...$ e converte potências (x^2 -> x²)
-    enunciadoProcessado = removerDelimitadoresLatex(enunciadoProcessado);
-    enunciadoProcessado = converterExpoentesParaUnicode(enunciadoProcessado);
-  }
-
-  const opcoesLimpa = {};
-  if (Array.isArray(qSegura.opcoes)) {
-    qSegura.opcoes.forEach((valor, idx) => {
-      if (valor === null || valor === undefined || idx >= 26) return;
-      const letra = String.fromCharCode(65 + idx);
-      const textoBruto = typeof valor === 'object' ? (valor.texto || valor.text || valor.valor || '') : String(valor);
-      let textoOpcao = normalizarCaracteresMatematicos(textoBruto)
-        .replace(/[\r\n]+/g, ' ')
-        .replace(/ {2,}/g, ' ')
-        .trim();
-      if (!textoOpcao) return;
-      textoOpcao = removerEspacoAntesDePontuacaoAposFormula(textoOpcao);
-      if (usarLatex) {
-        textoOpcao = converterLatexParaSunEditor(textoOpcao);
-      } else {
-        textoOpcao = removerDelimitadoresLatex(textoOpcao);
-        textoOpcao = converterExpoentesParaUnicode(textoOpcao);
-      }
-      opcoesLimpa[letra] = textoOpcao;
-    });
-  } else if (qSegura.opcoes && typeof qSegura.opcoes === 'object') {
-    const entradasOrdenadas = Object.entries(qSegura.opcoes).sort(([a], [b]) =>
-      a.trim().toUpperCase().localeCompare(b.trim().toUpperCase())
-    );
-    for (const [letraRaw, valor] of entradasOrdenadas) {
-      if (valor === null || valor === undefined) continue;
-      const letra = letraRaw.trim().toUpperCase();
-      if (!letra) continue;
-
-      let textoOpcao = normalizarCaracteresMatematicos(String(valor))
-        .replace(/[\r\n]+/g, ' ')
-        .replace(/ {2,}/g, ' ')
-        .trim();
-
-      if (!textoOpcao) continue;
-
-      textoOpcao = removerEspacoAntesDePontuacaoAposFormula(textoOpcao);
-
-      if (usarLatex) {
-        textoOpcao = converterLatexParaSunEditor(textoOpcao);
-      } else {
-        textoOpcao = removerDelimitadoresLatex(textoOpcao);
-        textoOpcao = converterExpoentesParaUnicode(textoOpcao);
-      }
-      opcoesLimpa[letra] = textoOpcao;
-    }
-  }
-
-  const opcoesFinais = Object.keys(opcoesLimpa).length >= 2 ? opcoesLimpa : { ...ESTADO_INICIAL_QUESTAO.opcoes };
-  const letraCorretaRaw = typeof qSegura.respostaCorreta === 'string'
-    ? qSegura.respostaCorreta.trim().toUpperCase().replace(/[^A-Z]/g, '')[0]
-    : '';
-  const respostaCorreta = letraCorretaRaw && opcoesFinais[letraCorretaRaw] !== undefined ? letraCorretaRaw : 'A';
+  const enunciadoProcessado = processarConteudoMatematico(limparQuebrasDeLinhaEnunciado(
+    normalizarCaracteresMatematicos(String(qSegura.enunciado ?? ''))
+  ), usarLatex);
+  const opcoesFinais = normalizarAlternativas(qSegura.opcoes, usarLatex);
+  const letraCorretaRaw = extrairLetraAlternativa(qSegura.respostaCorreta ?? qSegura.gabarito);
+  // Um gabarito ausente ou inválido deve ser revisado, nunca substituído silenciosamente por A.
+  const respostaCorreta = letraCorretaRaw && Object.hasOwn(opcoesFinais, letraCorretaRaw) ? letraCorretaRaw : null;
   const tipo = qSegura.tipo === 'discursiva' ? 'discursiva' : 'multipla';
   const espelhoResposta = typeof qSegura.espelhoResposta === 'string' ? qSegura.espelhoResposta : '';
 
@@ -550,35 +484,11 @@ export function formatarQuestaoParaBanco(
   { professorId, avaliacaoId = null, avaliacaoNome = null, origem = 'manual', dataCriacao = new Date() }
 ) {
   const isDiscursiva = dados.tipo === 'discursiva';
-  // Remove propriedades temporárias de controle da UI (como id local, temImagem, metadados de recorte/ordem do PDF)
-  const camposQuestao = { ...dados };
-  delete camposQuestao.id;
-  delete camposQuestao.temImagem;
-  delete camposQuestao.esFormularioManual;
-  delete camposQuestao.imagens;
-  delete camposQuestao.imagensIA;
-  delete camposQuestao.boxImagem;
-  delete camposQuestao.paginaImagem;
-  delete camposQuestao.paginaPdf;
-  delete camposQuestao.paginaInicio;
-  delete camposQuestao.paginaFim;
-  delete camposQuestao.paginaInicioPdf;
-  delete camposQuestao.paginaFimPdf;
-  delete camposQuestao.paginaImagemDetectada;
-  delete camposQuestao.paginaImagemRecente;
-  delete camposQuestao.numeroOriginal;
-  delete camposQuestao.numero;
-  delete camposQuestao.coluna;
-  delete camposQuestao.colunaPdf;
-  delete camposQuestao.imagensRecortadasCount;
-  delete camposQuestao.versaoImagem;
-
   return {
-    ...camposQuestao,
     tipo: dados.tipo || 'multipla',
     enunciado: dados.enunciado || '',
-    opcoes: isDiscursiva ? null : (dados.opcoes || ESTADO_INICIAL_QUESTAO.opcoes),
-    respostaCorreta: isDiscursiva ? null : (dados.respostaCorreta || 'A'),
+    opcoes: isDiscursiva ? null : { ...(dados.opcoes || ESTADO_INICIAL_QUESTAO.opcoes) },
+    respostaCorreta: isDiscursiva ? null : (dados.respostaCorreta ?? null),
     espelhoResposta: isDiscursiva ? (dados.espelhoResposta || '') : '',
     avaliacaoId,
     avaliacaoNome,

@@ -69,7 +69,15 @@ function FormularioQuestao({
   // Função genérica para atualizar campos do estado unificado
   const atualizarCampo = useCallback((campo, valor) => {
     setDados((prev) => ({ ...prev, [campo]: valor }));
-  }, []);
+    // O salvamento em lote precisa enxergar a seleção mesmo antes do debounce.
+    if (campo === 'respostaCorreta') {
+      onChangeRef.current?.(questaoId, {
+        ...dadosRef.current,
+        enunciado: enunciadoRef.current,
+        respostaCorreta: valor
+      });
+    }
+  }, [questaoId]);
 
   // OTIMIZAÇÃO CRÍTICA: Ao digitar no SunEditor, atualizamos apenas a ref (zero re-renders por tecla!)
   // e agendamos a sincronização com o componente pai após 300ms de pausa.
@@ -190,6 +198,9 @@ function FormularioQuestao({
     }
 
     if (dados.tipo === 'multipla') {
+      if (!Object.hasOwn(dados.opcoes || {}, dados.respostaCorreta)) {
+        return alert('Selecione a alternativa correta antes de salvar a questão.');
+      }
       const algumaOpcaoVazia = Object.entries(dados.opcoes || {}).some(([, val]) =>
         htmlEstaVazio(String(val || ''))
       );
@@ -264,6 +275,11 @@ function FormularioQuestao({
             <Text size="xs" c="dimmed">
               Clique na letra (A, B, C...) para marcar a alternativa correta:
             </Text>
+            {!Object.hasOwn(dados.opcoes || {}, dados.respostaCorreta) && (
+              <Text size="sm" c="orange" role="status">
+                Gabarito não identificado. Selecione a alternativa correta antes de salvar.
+              </Text>
+            )}
             {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
               const isCorreta = dados.respostaCorreta === letra;
               const possuiHtmlOuLatex = contemHtml(opcaoTexto);

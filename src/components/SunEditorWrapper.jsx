@@ -3,6 +3,7 @@ import SunEditor from 'suneditor-react';
 import 'suneditor/dist/css/suneditor.min.css';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { normalizarExpressaoLatex } from '../utils/questoes';
 
 // Trata a divergência de exportação ESM/CJS do Vite
 const Editor = typeof SunEditor === 'function' ? SunEditor : (SunEditor.default || SunEditor);
@@ -15,17 +16,7 @@ const Editor = typeof SunEditor === 'function' ? SunEditor : (SunEditor.default 
 const katexSeguro = {
   ...katex,
   renderToString: (expressaoRaw, opcoes = {}) => {
-    const expressao = String(expressaoRaw || '')
-      .replace(/\$lt;/g, '<')
-      .replace(/\$gt;/g, '>')
-      .replace(/\\sen(?![a-zA-Z])/g, '\\sin')
-      .replace(/\\tg(?![a-zA-Z])/g, '\\tan')
-      .replace(/\\cotg(?![a-zA-Z])/g, '\\cot')
-      .replace(/\\cossec(?![a-zA-Z])/g, '\\csc')
-      .replace(/\\arcsen(?![a-zA-Z])/g, '\\arcsin')
-      .replace(/\\arctg(?![a-zA-Z])/g, '\\arctan')
-      .replace(/(?<!\\)%/g, '\\%')
-      .trim();
+    const expressao = normalizarExpressaoLatex(expressaoRaw);
 
     try {
       const html = katex.renderToString(expressao, {
