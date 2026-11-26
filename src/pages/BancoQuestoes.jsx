@@ -5,6 +5,7 @@ import { collection, query, where, getDocs, doc, deleteDoc, updateDoc, addDoc } 
 import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
+import { ESTADO_INICIAL_QUESTAO, formatarQuestaoParaBanco } from '../utils/questoes';
 
 function BancoQuestoes() {
   const [usuario, setUsuario] = useState(null);
@@ -25,14 +26,11 @@ function BancoQuestoes() {
   const [exibindoFormNova, setExibindoFormNova] = useState(false);
 
   // ESTADO DA NOVA QUESTÃO (MÚLTIPLA OU DISCURSIVA)
-  const [novaQuestao, setNovaQuestao] = useState({
-    tipo: 'multipla', // 'multipla' ou 'discursiva'
-    enunciado: '',
-    opcoes: { A: '', B: '', C: '', D: '' },
-    respostaCorreta: 'A',
-    espelhoResposta: '',
+  const [novaQuestao, setNovaQuestao] = useState(() => ({
+    ...ESTADO_INICIAL_QUESTAO,
+    opcoes: { ...ESTADO_INICIAL_QUESTAO.opcoes },
     avaliacaoId: ''
-  });
+  }));
 
   // CONFIGURAÇÕES DA AVALIAÇÃO
   const [modalCompartilhar, setModalCompartilhar] = useState(false);

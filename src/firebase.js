@@ -1,8 +1,15 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
-import { getFirestore } from "firebase/firestore"; // 1. Importamos o Firestore
+import {
+  getFirestore,
+  connectFirestoreEmulator
+} from "firebase/firestore";
+import {
+  getFunctions,
+  connectFunctionsEmulator
+} from "firebase/functions";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
 
@@ -18,8 +25,29 @@ const firebaseConfig = {
   measurementId: "G-VB64VC1H0Y"
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
-export const db = getFirestore(app); // 2. Inicializamos o banco e exportamos a variável 'db'
+const usarEmuladores = import.meta.env.DEV && import.meta.env.VITE_USAR_EMULADORES !== "false";
+
+const configuracaoLocal = {
+  apiKey: "demo-api-key",
+  authDomain: "demo-avaliacao.firebaseapp.com",
+  projectId: "demo-avaliacao",
+  appId: "demo-app-id"
+};
+
+const app = initializeApp(
+  usarEmuladores ? configuracaoLocal : firebaseConfig
+);
+
 export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const functions = getFunctions(app, "us-central1");
+
+if (usarEmuladores) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099");
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  connectFunctionsEmulator(functions, "127.0.0.1", 5001);
+} else {
+  getAnalytics(app);
+}
+
+

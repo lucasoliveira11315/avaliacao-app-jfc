@@ -1,0 +1,9 @@
+{
+  "name": "avaliacao-functions",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.js",
+  "engines": {
+    "node": "24"
+  }
+}
