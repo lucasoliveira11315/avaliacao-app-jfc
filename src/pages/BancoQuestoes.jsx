@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { ESTADO_INICIAL_QUESTAO, formatarQuestaoParaBanco } from '../utils/questoes';
+import ModalCompartilhar from '../components/ModalCompartilhar';
 
 function BancoQuestoes() {
   const [usuario, setUsuario] = useState(null);
@@ -34,14 +35,6 @@ function BancoQuestoes() {
 
   // CONFIGURAÇÕES DA AVALIAÇÃO
   const [modalCompartilhar, setModalCompartilhar] = useState(false);
-  const [modoAcessoConfig, setModoAcessoConfig] = useState('livre');
-  const [limiteAlertasConfig, setLimiteAlertasConfig] = useState(3);
-  const [tempoLimiteConfig, setTempoLimiteConfig] = useState(0);
-  const [dataInicioConfig, setDataInicioConfig] = useState('');
-  const [dataFimConfig, setDataFimConfig] = useState('');
-  const [embaralharQuestoesConfig, setEmbaralharQuestoesConfig] = useState(false);
-  const [embaralharOpcoesConfig, setEmbaralharOpcoesConfig] = useState(false);
-  const [exibirGabaritoConfig, setExibirGabaritoConfig] = useState(true);
   // ESTADOS: IMPORTAR QUESTÕES DO BANCO GLOBAL PARA A AVALIAÇÃO ATUAL
   const [modalImportarBanco, setModalImportarBanco] = useState(false);
   const [questoesBancoGlobal, setQuestoesBancoGlobal] = useState([]);
@@ -50,7 +43,6 @@ function BancoQuestoes() {
   const [filtroOrigemModal, setFiltroOrigemModal] = useState('todas'); // 'todas', 'avulsas' ou id de uma avaliação
   const [selecionadasParaImportar, setSelecionadasParaImportar] = useState([]);
   const [importandoQuestoes, setImportandoQuestoes] = useState(false);
-
   // ESTADOS: ENVIAR QUESTÕES SELECIONADAS PARA UMA AVALIAÇÃO EXISTENTE
   const [modalEnviarParaAvaliacao, setModalEnviarParaAvaliacao] = useState(false);
   const [avaliacaoDestinoId, setAvaliacaoDestinoId] = useState('');
@@ -118,46 +110,33 @@ function BancoQuestoes() {
   };
 
   const abrirModalCompartilhar = () => {
-    setModoAcessoConfig(filtroAtual.modoAcesso || 'livre');
-    setLimiteAlertasConfig(filtroAtual.limiteAlertas || 3);
-    setTempoLimiteConfig(filtroAtual.tempoLimite || 0);
-    setDataInicioConfig(filtroAtual.dataInicio || '');
-    setDataFimConfig(filtroAtual.dataFim || '');
-    setEmbaralharQuestoesConfig(!!filtroAtual.embaralharQuestoes);
-    setEmbaralharOpcoesConfig(!!filtroAtual.embaralharOpcoes);
-    setExibirGabaritoConfig(filtroAtual.exibirGabarito !== false);
-    setModalCompartilhar(true);
-  };
-
-  const salvarModoAcesso = async () => {
-    try {
-      const dadosAtualizados = {
-        modoAcesso: modoAcessoConfig,
-        limiteAlertas: Number(limiteAlertasConfig),
-        tempoLimite: Number(tempoLimiteConfig),
-        dataInicio: dataInicioConfig,
-        dataFim: dataFimConfig,
-        embaralharQuestoes: embaralharQuestoesConfig,
-        embaralharOpcoes: embaralharOpcoesConfig,
-        exibirGabarito: exibirGabaritoConfig
-      };
-
-      await updateDoc(doc(db, "avaliacoes", filtroAtual.id), dadosAtualizados);
-
-      setFiltroAtual({ ...filtroAtual, ...dadosAtualizados });
-      buscarAvaliacoes(usuario.uid);
-      alert("Configurações salvas com sucesso!");
-      setModalCompartilhar(false);
-    } catch (erro) {
-      console.error(erro);
-      alert("Erro ao salvar configurações.");
+    if (filtroAtual?.tipo === 'avaliacao') {
+      setModalCompartilhar(true);
     }
   };
 
-  const copiarLink = () => {
-    const link = `${window.location.origin}/prova/${filtroAtual.id}`;
-    navigator.clipboard.writeText(link);
-    alert("Link copiado para a área de transferência!");
+  const salvarConfiguracoesAvaliacao = async (
+    avaliacaoId,
+    dadosAtualizados
+  ) => {
+    await updateDoc(
+      doc(db, 'avaliacoes', avaliacaoId),
+      dadosAtualizados
+    );
+
+    setAvaliacaoes((atuais) =>
+      atuais.map((avaliacao) =>
+        avaliacao.id === avaliacaoId
+          ? { ...avaliacao, ...dadosAtualizados }
+          : avaliacao
+      )
+    );
+
+    setFiltroAtual((atual) =>
+      atual?.tipo === 'avaliacao' && atual.id === avaliacaoId
+        ? { ...atual, ...dadosAtualizados }
+        : atual
+    );
   };
 
   const excluirAvaliacaoAtual = async () => {
@@ -225,18 +204,12 @@ function BancoQuestoes() {
     const avaliacaoSelecionadaObj = avaliacoes.find(a => a.id === novaQuestao.avaliacaoId);
 
     try {
-      const dadosSalvar = {
-        tipo: novaQuestao.tipo,
-        enunciado: novaQuestao.enunciado,
-        opcoes: novaQuestao.tipo === 'discursiva' ? null : novaQuestao.opcoes,
-        respostaCorreta: novaQuestao.tipo === 'discursiva' ? null : novaQuestao.respostaCorreta,
-        espelhoResposta: novaQuestao.tipo === 'discursiva' ? novaQuestao.espelhoResposta : '',
-        avaliacaoId: novaQuestao.avaliacaoId || null,
-        avaliacaoNome: avaliacaoSelecionadaObj ? avaliacaoSelecionadaObj.nome : null,
+      const dadosSalvar = formatarQuestaoParaBanco(novaQuestao, {
         professorId: usuario.uid,
-        dataCriacao: new Date(),
+        avaliacaoId: novaQuestao.avaliacaoId || null,
+        avaliacaoNome: avaliacaoSelecionadaObj?.nome ?? null,
         origem: 'manual_banco'
-      };
+      });
 
       const docRef = await addDoc(collection(db, "questoes"), dadosSalvar);
       const questaoSalva = { id: docRef.id, ...dadosSalvar };
@@ -246,7 +219,7 @@ function BancoQuestoes() {
       }
 
       setExibindoFormNova(false);
-      setNovaQuestao({ tipo: 'multipla', enunciado: '', opcoes: { A: '', B: '', C: '', D: '' }, respostaCorreta: 'A', espelhoResposta: '', avaliacaoId: '' });
+      setNovaQuestao({ ...ESTADO_INICIAL_QUESTAO, opcoes: { ...ESTADO_INICIAL_QUESTAO.opcoes }, avaliacaoId: '' });
     } catch (erro) { console.error(erro); }
   };
 
@@ -445,94 +418,13 @@ function BancoQuestoes() {
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
 
       {/* MODAL CONFIGURAÇÃO DA AVALIAÇÃO */}
-      {modalCompartilhar && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
-          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '12px', width: '560px', maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
-            <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '20px' }}>⚙️ Configurações & Compartilhamento</h2>
-
-            {/* MODO DE ACESSO */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
-              <strong style={{ color: '#334155', fontSize: '14px' }}>Como os alunos acessarão esta prova?</strong>
-              <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '12px', border: '1px solid', borderColor: modoAcessoConfig === 'livre' ? '#4f46e5' : '#e2e8f0', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'livre' ? '#f5f7ff' : '#fff' }}>
-                <input type="radio" name="modoAcesso" value="livre" checked={modoAcessoConfig === 'livre'} onChange={(e) => setModoAcessoConfig(e.target.value)} style={{ marginTop: '4px' }} />
-                <div>
-                  <strong style={{ display: 'block', color: '#1e293b', fontSize: '14px' }}>Acesso Livre (Nome Completo)</strong>
-                  <span style={{ fontSize: '12px', color: '#64748b' }}>O aluno digita o nome e faz a prova. Ideal para simulados rápidos.</span>
-                </div>
-              </label>
-
-              <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '12px', border: '1px solid', borderColor: modoAcessoConfig === 'restrito' ? '#4f46e5' : '#e2e8f0', borderRadius: '8px', cursor: 'pointer', backgroundColor: modoAcessoConfig === 'restrito' ? '#f5f7ff' : '#fff' }}>
-                <input type="radio" name="modoAcesso" value="restrito" checked={modoAcessoConfig === 'restrito'} onChange={(e) => setModoAcessoConfig(e.target.value)} style={{ marginTop: '4px' }} />
-                <div>
-                  <strong style={{ display: 'block', color: '#1e293b', fontSize: '14px' }}>Acesso Restrito (Login e Senha)</strong>
-                  <span style={{ fontSize: '12px', color: '#64748b' }}>O aluno deve logar com e-mail cadastrado. Garante a identidade.</span>
-                </div>
-              </label>
-            </div>
-
-            {/* TEMPO LIMITE E ANTI-COLA */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
-              <div style={{ backgroundColor: '#eff6ff', padding: '12px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
-                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#1e40af', fontSize: '13px' }}>⏱️ Tempo Limite (Minutos)</label>
-                <input type="number" min="0" max="300" value={tempoLimiteConfig} onChange={(e) => setTempoLimiteConfig(e.target.value)} placeholder="0 = Ilimitado" style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '14px', boxSizing: 'border-box' }} />
-                <span style={{ fontSize: '11px', color: '#3b82f6', marginTop: '4px', display: 'block' }}>0 = Sem cronômetro</span>
-              </div>
-
-              <div style={{ backgroundColor: '#fef2f2', padding: '12px', borderRadius: '8px', border: '1px solid #fca5a5' }}>
-                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px', color: '#991b1b', fontSize: '13px' }}>🛡️ Limite Alertas Anti-Cola</label>
-                <input type="number" min="1" max="20" value={limiteAlertasConfig} onChange={(e) => setLimiteAlertasConfig(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #f87171', fontSize: '14px', boxSizing: 'border-box' }} />
-                <span style={{ fontSize: '11px', color: '#ef4444', marginTop: '4px', display: 'block' }}>Trocas de aba/saídas de tela</span>
-              </div>
-            </div>
-
-            {/* AGENDAMENTO DE DATA E HORA */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
-              <strong style={{ display: 'block', color: '#334155', fontSize: '13px', marginBottom: '8px' }}>📅 Agendamento da Prova (Opcional):</strong>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>Data/Hora Início:</span>
-                  <input type="datetime-local" value={dataInicioConfig} onChange={(e) => setDataInicioConfig(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-                </div>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>Data/Hora Fim:</span>
-                  <input type="datetime-local" value={dataFimConfig} onChange={(e) => setDataFimConfig(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '12px' }} />
-                </div>
-              </div>
-            </div>
-
-            {/* EMBARALHAMENTO E EXIBIÇÃO DE GABARITO */}
-            <div style={{ backgroundColor: '#f0fdf4', padding: '12px', borderRadius: '8px', border: '1px solid #bbf7d0', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <strong style={{ color: '#166534', fontSize: '13px' }}>🔀 Embaralhamento e Gabarito:</strong>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#15803d', cursor: 'pointer' }}>
-                <input type="checkbox" checked={embaralharQuestoesConfig} onChange={(e) => setEmbaralharQuestoesConfig(e.target.checked)} />
-                Embaralhar a ordem das Questões para cada aluno
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#15803d', cursor: 'pointer' }}>
-                <input type="checkbox" checked={embaralharOpcoesConfig} onChange={(e) => setEmbaralharOpcoesConfig(e.target.checked)} />
-                Embaralhar as alternativas (A, B, C, D) de cada questão
-              </label>
-              <hr style={{ margin: '4px 0', borderColor: '#bbf7d0' }} />
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#166534', fontWeight: 'bold', cursor: 'pointer' }}>
-                <input type="checkbox" checked={exibirGabaritoConfig} onChange={(e) => setExibirGabaritoConfig(e.target.checked)} />
-                Exibir nota e gabarito ao aluno imediatamente após finalizar
-              </label>
-            </div>
-
-            {/* LINK DA PROVA */}
-            <div style={{ backgroundColor: '#f9f9f9', padding: '12px', borderRadius: '8px', marginBottom: '20px', border: '1px dashed #ccc' }}>
-              <strong style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: '#555' }}>Link Direto da Prova:</strong>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <input type="text" readOnly value={`${window.location.origin}/prova/${filtroAtual.id}`} style={{ flex: 1, padding: '8px', borderRadius: '4px', border: '1px solid #ccc', backgroundColor: '#fff', color: '#555', fontSize: '12px' }} />
-                <button onClick={copiarLink} style={{ padding: '8px 14px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px' }}>Copiar</button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button onClick={() => setModalCompartilhar(false)} style={{ padding: '10px 18px', borderRadius: '6px', border: '1px solid #ccc', backgroundColor: 'transparent', cursor: 'pointer', fontSize: '14px' }}>Cancelar</button>
-              <button onClick={salvarModoAcesso} style={{ padding: '10px 18px', borderRadius: '6px', border: 'none', backgroundColor: '#10b981', color: 'white', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}>💾 Salvar Configurações</button>
-            </div>
-          </div>
-        </div>
+      {modalCompartilhar && filtroAtual?.tipo === 'avaliacao' && (
+        <ModalCompartilhar
+          key={filtroAtual.id}
+          avaliacao={filtroAtual}
+          onSalvar={salvarConfiguracoesAvaliacao}
+          onFechar={() => setModalCompartilhar(false)}
+        />
       )}
 
       {/* MODAL 1: IMPORTAR QUESTÕES DO BANCO GLOBAL PARA A AVALIAÇÃO ATUAL */}
