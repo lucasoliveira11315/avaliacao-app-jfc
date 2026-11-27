@@ -1,8 +1,8 @@
 # Validações da refatoração
 
-Critérios para os testes automatizados dos três modais do Banco de Questões, do formulário compartilhado, dos cartões de questões e do consumo do contexto da rota protegida. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
+Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 56 cenários abaixo estão pendentes. O usuário informou funcionamento adequado após implementar o reaproveitamento do formulário e a extração do cartão; isso não representa execução automatizada dos cenários. Os cinco cenários do contexto da rota acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 81 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação atômica da avaliação e a exclusão atômica das selecionadas estão presentes no código. Os oito cenários de exclusão atômica de avaliação acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -91,8 +91,48 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | A01 | BancoQuestoes recebe usuario via useOutletContext, utiliza seu UID e não registra um segundo observador onAuthStateChanged nem mantém uma cópia do usuário em estado local. |
 | A02 | Abrir /banco diretamente com um professor autorizado carrega suas avaliações; mudar o UID fornecido pelo contexto inicia o carregamento das avaliações desse UID. |
 | A03 | Usuário sem sessão ou sem autorização continua sendo redirecionado pela RotaProtegida. Logout e navegação para Dashboard e resultados continuam funcionando. A verificação de acesso pertence à rota protegida. |
-| A04 | Após criar uma avaliação com selecionadas ou excluir uma avaliação, a página recebe a lista atualizada retornada por buscarAvaliacoes e atualiza os destinos e a barra lateral. |
+| A04 | Após criar uma avaliação com selecionadas, a página acrescenta a avaliação confirmada à lista local e atualiza destinos e barra lateral. Com a proposta de exclusão atômica de avaliação aplicada, remove a avaliação da lista local somente após o commit, sem nova consulta de avaliações. |
 | A05 | Uma resposta do carregamento inicial que termine depois da desmontagem ou da troca de UID não atualiza a lista. Rejeições da consulta são tratadas sem rejeição de Promise não capturada. |
+
+## Criação atômica de avaliação com selecionadas
+
+| ID | Comportamento esperado |
+| --- | --- |
+| N01 | Cancelar a solicitação de nome, informar apenas espaços ou não ter questões disponíveis para copiar não grava documentos nem altera a seleção. Nome válido é salvo sem espaços nas extremidades. |
+| N02 | Uma criação bem-sucedida persiste a avaliação e uma cópia independente de cada questão escolhida no mesmo lote. Os documentos de origem permanecem inalterados. |
+| N03 | As cópias recebem avaliacaoId e avaliacaoNome do novo destino, professorId correto e origem copia_banco; múltiplas preservam alternativas e resposta, e discursivas recebem opcoes e respostaCorreta nulos e preservam o espelho. |
+| N04 | Cada cópia registra questaoOrigemId com o ID do documento que foi copiado e recebe um novo ID. A ordem segue a ordem da lista de questões escolhidas. |
+| N05 | A rejeição do lote, incluindo uma falha em uma cópia ou limites do serviço, não deixa a avaliação ou parte das cópias gravadas. A seleção permanece e o usuário recebe erro, podendo tentar novamente. |
+| N06 | Enquanto a criação estiver pendente, o botão mostra carregamento e fica desabilitado; chamadas repetidas do mesmo comando não iniciam outra criação. O bloqueio é liberado após sucesso ou rejeição. |
+| N07 | Após a confirmação, a nova avaliação aparece na barra lateral e nos destinos disponíveis sem recarregar a página. Sua data de criação permanece compatível com a ordenação por toMillis e, ao abrir a nova avaliação, suas cópias aparecem. |
+| N08 | A operação copia a seleção capturada no início. Ao concluir, remove da seleção somente os IDs capturados, preservando outras questões selecionadas enquanto a gravação estava pendente. |
+| N09 | A separação entre adicionar cópias ao lote e confirmar o lote mantém os fluxos de importação do banco e envio para avaliação existente, incluindo erros, quantidade de documentos e ausência de gravações parciais. |
+
+## Exclusão atômica das questões selecionadas
+
+| ID | Comportamento esperado |
+| --- | --- |
+| D01 | Sem seleção ou ao cancelar a confirmação, não solicitar exclusões nem alterar questões, seleção ou edição. A confirmação informa a quantidade capturada para exclusão. |
+| D02 | Confirmar remove exatamente os documentos selecionados, incluindo selecionadas ocultas pela busca, preservando questões não selecionadas. |
+| D03 | Se o lote for rejeitado, incluindo falha em uma exclusão ou limites do serviço, nenhum documento desse lote é removido. A lista e a seleção permanecem, o usuário recebe erro e pode tentar novamente. |
+| D04 | Após a confirmação, remover os IDs excluídos da lista e da seleção; encerrar a edição apenas se a questão editada estiver entre as excluídas. Ocultar ações em lote quando não houver mais selecionadas. |
+| D05 | Durante a exclusão, mostrar processamento, bloquear repetição e desabilitar os controles da lista e os botões de envio, criação, exclusão de selecionadas e exclusão de avaliação. Liberar os controles ao concluir ou rejeitar. |
+| D06 | As atualizações funcionais preservam questões e seleções com outros IDs que tenham sido acrescentadas enquanto a gravação estava pendente. |
+| D07 | Criação de avaliação e exclusão de selecionadas compartilham o bloqueio de operação em lote; uma não inicia enquanto a outra estiver pendente. A criação continua preservando os cenários N01 a N09, incluindo seleção de outras questões durante sua espera. |
+| D08 | Executar as exclusões em um único commit, sem dividir silenciosamente em vários lotes. Chamadas repetidas do comando enquanto pendente não iniciam outro lote ou outra confirmação. |
+
+## Exclusão atômica de avaliação
+
+| ID | Comportamento esperado |
+| --- | --- |
+| X01 | Cancelar a primeira confirmação preserva tudo e não consulta nem grava. Na segunda confirmação, OK exclui as questões e Cancelar as preserva como avulsas; verificar explicitamente essa diferença. |
+| X02 | Consultar as questões vinculadas diretamente no servidor, incluindo questões ausentes da lista local ou ocultas pela busca. Falha da consulta ou indisponibilidade do servidor impede iniciar o lote. |
+| X03 | No modo de apagar questões, excluir a avaliação e os documentos retornados em um único commit, preservando questões de outras avaliações e cópias independentes em outros destinos. Uma avaliação sem questões também pode ser excluída. |
+| X04 | No modo de preservar questões, excluir a avaliação e definir avaliacaoId e avaliacaoNome como null nas questões retornadas no mesmo lote; preservar conteúdo, ID e demais metadados. Ao abrir Avulsas, conferir a persistência. |
+| X05 | Se a consulta encontrar questão de outro professor, abortar sem gravações. Se o lote for rejeitado, inclusive por limites do serviço, não aplicar parte das gravações; preservar a interface, apresentar erro e permitir nova tentativa. |
+| X06 | Enquanto consulta e commit estiverem pendentes, bloquear filtros, painel, navegação interna para Dashboard e repetição da operação; compartilhar o bloqueio com criação e exclusão de selecionadas. Liberar após sucesso ou falha. |
+| X07 | Impedir iniciar a exclusão com carregamento, formulário de criação/edição ou modal aberto; não descartar rascunhos. Após sucesso, remover a avaliação da lista local e dos destinos, limpar filtro, questões, seleção, edição e busca, sem nova consulta de avaliações. |
+| X08 | A garantia do lote abrange os documentos retornados pela consulta. Não interpretar como resolvida a concorrência de outra aba que crie ou revincule questões entre consulta e commit; a proteção entre clientes permanece pendente para o trabalho de backend e regras. |
 
 ## Orientações para implementar os testes
 
