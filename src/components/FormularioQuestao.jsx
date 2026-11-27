@@ -17,6 +17,9 @@ function FormularioQuestao({
   permitirSelecaoAvaliacao = false,
   salvarNoBanco = true,
   origem = 'manual',
+  onSalvar,
+  onCancelar,
+  limparAposSalvar = true,
   onChange,
   onSucesso,
   onAdicionarAbaixo,
@@ -28,7 +31,7 @@ function FormularioQuestao({
   const [dados, setDados] = useState(() => ({
     ...ESTADO_INICIAL_QUESTAO,
     ...dadosIniciais,
-    opcoes: dadosIniciais?.opcoes || { ...ESTADO_INICIAL_QUESTAO.opcoes }
+    opcoes: { ...(dadosIniciais?.opcoes || ESTADO_INICIAL_QUESTAO.opcoes) }
   }));
 
   // Mantém o HTML do SunEditor em uma ref para não re-renderizar todos os inputs do Mantine a cada tecla
@@ -184,15 +187,18 @@ function FormularioQuestao({
     }));
   };
 
-  const salvarQuestao = async (e) => {
-    if (e) e.preventDefault();
+  const salvarQuestao = async (evento) => {
+    evento?.preventDefault();
+    if (carregando || opcaoEmEdicao) return;
 
     const idFinalAvaliacao = avaliacaoId || avaliacaoIdSelecionada || null;
+
     if (exigirAvaliacao && !idFinalAvaliacao) {
-      return alert('⚠️ Atenção: Por favor, salve o Nome da Avaliação (no topo da lista) antes de salvar as questões!');
+      return alert('Salve o nome da avaliação antes de salvar as questões.');
     }
 
     const enunciadoAtual = enunciadoRef.current;
+
     if (htmlEstaVazio(enunciadoAtual)) {
       return alert('Digite o enunciado da questão.');
     }
@@ -201,9 +207,11 @@ function FormularioQuestao({
       if (!Object.hasOwn(dados.opcoes || {}, dados.respostaCorreta)) {
         return alert('Selecione a alternativa correta antes de salvar a questão.');
       }
-      const algumaOpcaoVazia = Object.entries(dados.opcoes || {}).some(([, val]) =>
-        htmlEstaVazio(String(val || ''))
+
+      const algumaOpcaoVazia = Object.values(dados.opcoes || {}).some(
+        (valor) => htmlEstaVazio(String(valor || ''))
       );
+
       if (algumaOpcaoVazia) {
         return alert('Preencha todas as alternativas da questão.');
       }
@@ -212,34 +220,47 @@ function FormularioQuestao({
     setStatusManual('Processando...');
     setCarregando(true);
 
-    const objAvaliacao = avaliacoesLista.find((a) => a.id === idFinalAvaliacao);
-    const nomeFinalAvaliacao = avaliacaoNome || (objAvaliacao ? objAvaliacao.nome : null);
-
-    const novaQuestaoObjeto = formatarQuestaoParaBanco(
-      { ...dados, enunciado: enunciadoAtual },
-      {
-        professorId,
-        avaliacaoId: idFinalAvaliacao,
-        avaliacaoNome: nomeFinalAvaliacao,
-        origem
-      }
-    );
-
     try {
-      if (salvarNoBanco) {
-        await addDoc(collection(db, 'questoes'), novaQuestaoObjeto);
-        setStatusManual('Questão salva com sucesso!');
+      const avaliacaoSelecionada = avaliacoesLista.find(
+        (item) => item.id === idFinalAvaliacao
+      );
+
+      const documento = formatarQuestaoParaBanco(
+        { ...dados, enunciado: enunciadoAtual },
+        {
+          professorId,
+          avaliacaoId: idFinalAvaliacao,
+          avaliacaoNome: avaliacaoNome || avaliacaoSelecionada?.nome || null,
+          origem
+        }
+      );
+
+      if (onSalvar) {
+        await onSalvar(documento);
+      } else if (salvarNoBanco) {
+        await addDoc(collection(db, 'questoes'), documento);
       }
 
-      // Reseta o formulário e limpa o SunEditor incrementando a chave de reset
-      enunciadoRef.current = '';
-      setDados({ ...ESTADO_INICIAL_QUESTAO, opcoes: { ...ESTADO_INICIAL_QUESTAO.opcoes } });
-      setVersaoResetEditor((v) => v + 1);
+      if (limparAposSalvar) {
+        clearTimeout(timerEnunciadoRef.current);
+        timerEnunciadoRef.current = null;
 
-      if (onSucesso) onSucesso(questaoId);
+        const iniciais = {
+          ...ESTADO_INICIAL_QUESTAO,
+          opcoes: { ...ESTADO_INICIAL_QUESTAO.opcoes }
+        };
+
+        enunciadoRef.current = '';
+        dadosRef.current = iniciais;
+        setDados(iniciais);
+        setVersaoResetEditor((versao) => versao + 1);
+      }
+
+      setStatusManual('Questão salva com sucesso!');
+      onSucesso?.(questaoId);
     } catch (erro) {
-      console.error(erro);
-      setStatusManual('Erro ao processar questão.');
+      console.error('Erro ao salvar questão:', erro);
+      setStatusManual('Erro ao salvar. Suas alterações foram preservadas.');
     } finally {
       setCarregando(false);
     }
@@ -247,198 +268,213 @@ function FormularioQuestao({
 
   return (
     <>
-      <form onSubmit={salvarQuestao}>
-        <Stack gap="sm">
-          {titulo && <Title order={2} size="h4" mb="xs">{titulo}</Title>}
-
-        <Radio.Group
-          value={dados.tipo}
-          onChange={(val) => atualizarCampo('tipo', val)}
-          label="Tipo de Questão"
+      <form onSubmit={salvarQuestao} aria-busy={carregando}>
+        <fieldset
+          disabled={carregando}
+          inert={carregando}
+          style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
         >
-          <Group mt="xs">
-            <Radio value="multipla" label="🔘 Múltipla Escolha" />
-            <Radio value="discursiva" label="✏️ Subjetiva" />
-          </Group>
-        </Radio.Group>
+          <Stack gap="sm">
+            {titulo && <Title order={2} size="h4" mb="xs">{titulo}</Title>}
 
-        <SunEditorWrapper
-          key={versaoResetEditor}
-          value={versaoImagemExterna > 0 ? enunciadoExterno : dados.enunciado}
-          versaoConteudo={versaoImagemExterna}
-          onChange={lidarComMudancaEnunciado}
-          placeholder="Enunciado da questão..."
-        />
+            <Radio.Group
+              value={dados.tipo}
+              onChange={(val) => atualizarCampo('tipo', val)}
+              label="Tipo de Questão"
+            >
+              <Group mt="xs">
+                <Radio value="multipla" label="🔘 Múltipla Escolha" />
+                <Radio value="discursiva" label="✏️ Subjetiva" />
+              </Group>
+            </Radio.Group>
 
-        {dados.tipo === 'multipla' ? (
-          <>
-            <Text size="xs" c="dimmed">
-              Clique na letra (A, B, C...) para marcar a alternativa correta:
-            </Text>
-            {!Object.hasOwn(dados.opcoes || {}, dados.respostaCorreta) && (
-              <Text size="sm" c="orange" role="status">
-                Gabarito não identificado. Selecione a alternativa correta antes de salvar.
+            <SunEditorWrapper
+              key={versaoResetEditor}
+              value={versaoImagemExterna > 0 ? enunciadoExterno : dados.enunciado}
+              versaoConteudo={versaoImagemExterna}
+              onChange={lidarComMudancaEnunciado}
+              placeholder="Enunciado da questão..."
+            />
+
+            {dados.tipo === 'multipla' ? (
+              <>
+                <Text size="xs" c="dimmed">
+                  Clique na letra (A, B, C...) para marcar a alternativa correta:
+                </Text>
+                {!Object.hasOwn(dados.opcoes || {}, dados.respostaCorreta) && (
+                  <Text size="sm" c="orange" role="status">
+                    Gabarito não identificado. Selecione a alternativa correta antes de salvar.
+                  </Text>
+                )}
+                {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
+                  const isCorreta = dados.respostaCorreta === letra;
+                  const possuiHtmlOuLatex = contemHtml(opcaoTexto);
+                  return (
+                    <Group key={letra} gap="xs">
+                      <Badge
+                        component="button"
+                        type="button"
+                        translate="no"
+                        size="lg"
+                        circle
+                        variant="filled"
+                        color={isCorreta ? 'green' : 'gray'}
+                        onClick={() => atualizarCampo('respostaCorreta', letra)}
+                        title={isCorreta ? `Alternativa ${letra} (Correta)` : `Marcar alternativa ${letra} como correta`}
+                        style={{
+                          cursor: 'pointer',
+                          border: isCorreta ? '2px solid #15803d' : 'none',
+                          transition: 'transform 0.1s ease, background-color 0.15s ease',
+                          transform: isCorreta ? 'scale(1.08)' : 'scale(1)'
+                        }}
+                      >
+                        {letra}
+                      </Badge>
+
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        size="sm"
+                        type="button"
+                        onClick={() => abrirEditorOpcao(letra)}
+                        title={`Abrir editor completo (LaTeX / formatação) para a opção ${letra}`}
+                        aria-label={`Abrir editor completo para a opção ${letra}`}
+                      >
+                        <IconPencil size={16} stroke={1.8} />
+                      </ActionIcon>
+
+                      {possuiHtmlOuLatex ? (
+                        <Box
+                          onClick={() => abrirEditorOpcao(letra)}
+                          title={`Clique para editar a opção ${letra} no SunEditor`}
+                          style={{
+                            flex: 1,
+                            minHeight: '36px',
+                            padding: '6px 12px',
+                            border: '1px solid var(--mantine-color-default-border, #ced4da)',
+                            borderRadius: 'var(--mantine-radius-default, 4px)',
+                            backgroundColor: 'var(--mantine-color-body, #fff)',
+                            fontSize: 'var(--mantine-font-size-sm, 14px)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            cursor: 'pointer',
+                            overflowX: 'auto'
+                          }}
+                        >
+                          <div
+                            className="opcao-conteudo"
+                            style={{ width: '100%' }}
+                            dangerouslySetInnerHTML={{ __html: opcaoTexto }}
+                          />
+                        </Box>
+                      ) : (
+                        <TextInput
+                          style={{ flex: 1 }}
+                          value={opcaoTexto}
+                          onChange={(e) => atualizarOpcao(letra, e.target.value)}
+                          onBlur={() => {
+                            const convertido = converterLatexParaSunEditor(opcaoTexto);
+                            if (convertido !== opcaoTexto) {
+                              atualizarOpcao(letra, convertido);
+                            }
+                          }}
+                          placeholder={`Opção ${letra}`}
+                          required
+                        />
+                      )}
+
+                      <Button
+                        color="red"
+                        variant="subtle"
+                        type="button"
+                        onClick={() => removerOpcao(letra)}
+                      >
+                        X
+                      </Button>
+                    </Group>
+                  );
+                })}
+
+                <Button
+                  type="button"
+                  variant="light"
+                  color="gray"
+                  onClick={adicionarOpcao}
+                >
+                  + Adicionar Alternativa
+                </Button>
+              </>
+            ) : (
+              <Textarea
+                label="Espelho de Resposta / Critérios de Correção"
+                placeholder="Instruções ou pontos essenciais esperados..."
+                rows={3}
+                value={dados.espelhoResposta}
+                onChange={(e) => atualizarCampo('espelhoResposta', e.target.value)}
+              />
+            )}
+
+            {permitirSelecaoAvaliacao && avaliacoesLista.length > 0 && (
+              <Select
+                label="Vincular à Avaliação (Opcional)"
+                placeholder="-- Nenhuma (Questão Avulsa) --"
+                value={avaliacaoIdSelecionada}
+                onChange={(val) => setAvaliacaoIdSelecionada(val || '')}
+                clearable
+                data={avaliacoesLista.map((av) => ({ value: av.id, label: av.nome }))}
+              />
+            )}
+
+            <Group mt="sm" gap="sm">
+              <Button
+                type="submit"
+                color="green"
+                loading={carregando}
+              >
+                {textoBotaoSalvar}
+              </Button>
+              {onCancelar && (
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={onCancelar}
+                >
+                  Cancelar
+                </Button>
+              )}
+              {onAdicionarAbaixo && (
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={() => onAdicionarAbaixo(questaoId)}
+                >
+                  + Questão em branco
+                </Button>
+              )}
+              {onRemover && (
+                <Button
+                  type="button"
+                  color="red"
+                  variant="light"
+                  onClick={() => onRemover(questaoId)}
+                >
+                  Excluir
+                </Button>
+              )}
+            </Group>
+
+            {statusManual && (
+              <Text
+                size="sm"
+                ta="center"
+                fw={500}
+                c={statusManual.includes('Erro') ? 'red' : 'green'}
+              >
+                {statusManual}
               </Text>
             )}
-            {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
-              const isCorreta = dados.respostaCorreta === letra;
-              const possuiHtmlOuLatex = contemHtml(opcaoTexto);
-              return (
-                <Group key={letra} gap="xs">
-                  <Badge
-                    component="button"
-                    type="button"
-                    translate="no"
-                    size="lg"
-                    circle
-                    variant="filled"
-                    color={isCorreta ? 'green' : 'gray'}
-                    onClick={() => atualizarCampo('respostaCorreta', letra)}
-                    title={isCorreta ? `Alternativa ${letra} (Correta)` : `Marcar alternativa ${letra} como correta`}
-                    style={{
-                      cursor: 'pointer',
-                      border: isCorreta ? '2px solid #15803d' : 'none',
-                      transition: 'transform 0.1s ease, background-color 0.15s ease',
-                      transform: isCorreta ? 'scale(1.08)' : 'scale(1)'
-                    }}
-                  >
-                    {letra}
-                  </Badge>
-
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    size="sm"
-                    type="button"
-                    onClick={() => abrirEditorOpcao(letra)}
-                    title={`Abrir editor completo (LaTeX / formatação) para a opção ${letra}`}
-                    aria-label={`Abrir editor completo para a opção ${letra}`}
-                  >
-                    <IconPencil size={16} stroke={1.8} />
-                  </ActionIcon>
-
-                  {possuiHtmlOuLatex ? (
-                    <Box
-                      onClick={() => abrirEditorOpcao(letra)}
-                      title={`Clique para editar a opção ${letra} no SunEditor`}
-                      style={{
-                        flex: 1,
-                        minHeight: '36px',
-                        padding: '6px 12px',
-                        border: '1px solid var(--mantine-color-default-border, #ced4da)',
-                        borderRadius: 'var(--mantine-radius-default, 4px)',
-                        backgroundColor: 'var(--mantine-color-body, #fff)',
-                        fontSize: 'var(--mantine-font-size-sm, 14px)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        cursor: 'pointer',
-                        overflowX: 'auto'
-                      }}
-                    >
-                      <div
-                        className="opcao-conteudo"
-                        style={{ width: '100%' }}
-                        dangerouslySetInnerHTML={{ __html: opcaoTexto }}
-                      />
-                    </Box>
-                  ) : (
-                    <TextInput
-                      style={{ flex: 1 }}
-                      value={opcaoTexto}
-                      onChange={(e) => atualizarOpcao(letra, e.target.value)}
-                      onBlur={() => {
-                        const convertido = converterLatexParaSunEditor(opcaoTexto);
-                        if (convertido !== opcaoTexto) {
-                          atualizarOpcao(letra, convertido);
-                        }
-                      }}
-                      placeholder={`Opção ${letra}`}
-                      required
-                    />
-                  )}
-
-                  <Button
-                    color="red"
-                    variant="subtle"
-                    type="button"
-                    onClick={() => removerOpcao(letra)}
-                  >
-                    X
-                  </Button>
-                </Group>
-              );
-            })}
-
-            <Button
-              type="button"
-              variant="light"
-              color="gray"
-              onClick={adicionarOpcao}
-            >
-              + Adicionar Alternativa
-            </Button>
-          </>
-        ) : (
-          <Textarea
-            label="Espelho de Resposta / Critérios de Correção"
-            placeholder="Instruções ou pontos essenciais esperados..."
-            rows={3}
-            value={dados.espelhoResposta}
-            onChange={(e) => atualizarCampo('espelhoResposta', e.target.value)}
-          />
-        )}
-
-        {permitirSelecaoAvaliacao && avaliacoesLista.length > 0 && (
-          <Select
-            label="Vincular à Avaliação (Opcional)"
-            placeholder="-- Nenhuma (Questão Avulsa) --"
-            value={avaliacaoIdSelecionada}
-            onChange={(val) => setAvaliacaoIdSelecionada(val || '')}
-            clearable
-            data={avaliacoesLista.map((av) => ({ value: av.id, label: av.nome }))}
-          />
-        )}
-
-        <Group mt="sm" gap="sm">
-          <Button
-            type="submit"
-            color="green"
-            loading={carregando}
-          >
-            {textoBotaoSalvar}
-          </Button>
-          {onAdicionarAbaixo && (
-            <Button
-              type="button"
-              variant="default"
-              onClick={() => onAdicionarAbaixo(questaoId)}
-            >
-              + Questão em branco
-            </Button>
-          )}
-          {onRemover && (
-            <Button
-              type="button"
-              color="red"
-              variant="light"
-              onClick={() => onRemover(questaoId)}
-            >
-              Excluir
-            </Button>
-          )}
-        </Group>
-
-        {statusManual && (
-          <Text
-            size="sm"
-            ta="center"
-            fw={500}
-            c={statusManual.includes('Erro') ? 'red' : 'green'}
-          >
-            {statusManual}
-          </Text>
-        )}
-      </Stack>
+          </Stack>
+        </fieldset>
       </form>
 
       <Modal

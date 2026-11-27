@@ -477,19 +477,34 @@ export function processarQuestaoExtraidaIA(questao, usarLatex = false) {
   };
 }
 
-// Centraliza a montagem do documento que vai para o Firestore.
-// Assim, nenhum componente precisa repetir essa lógica de formatação.
-export function formatarQuestaoParaBanco(
-  dados,
-  { professorId, avaliacaoId = null, avaliacaoNome = null, origem = 'manual', dataCriacao = new Date() }
-) {
+// Campos de conteúdo usados tanto na criação quanto na edição.
+export function formatarConteudoQuestao(dados) {
   const isDiscursiva = dados.tipo === 'discursiva';
+
   return {
     tipo: dados.tipo || 'multipla',
     enunciado: dados.enunciado || '',
-    opcoes: isDiscursiva ? null : { ...(dados.opcoes || ESTADO_INICIAL_QUESTAO.opcoes) },
+    opcoes: isDiscursiva
+      ? null
+      : { ...(dados.opcoes || ESTADO_INICIAL_QUESTAO.opcoes) },
     respostaCorreta: isDiscursiva ? null : (dados.respostaCorreta ?? null),
-    espelhoResposta: isDiscursiva ? (dados.espelhoResposta || '') : '',
+    espelhoResposta: isDiscursiva ? (dados.espelhoResposta || '') : ''
+  };
+}
+
+// Acrescenta os metadados necessários para criar um documento.
+export function formatarQuestaoParaBanco(
+  dados,
+  {
+    professorId,
+    avaliacaoId = null,
+    avaliacaoNome = null,
+    origem = 'manual',
+    dataCriacao = new Date()
+  }
+) {
+  return {
+    ...formatarConteudoQuestao(dados),
     avaliacaoId,
     avaliacaoNome,
     professorId,
