@@ -1,3 +1,40 @@
+/* Base global de layout */
+:root {
+  --app-page-max-width: 75rem;
+  --app-page-padding: 0.75rem;
+  --app-panel-padding: 0.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+}
+
+@media (min-width: $mantine-breakpoint-xs) {
+  :root {
+    --app-page-padding: 1rem;
+    --app-panel-padding: 1.25rem;
+  }
+}
+
+@media (min-width: $mantine-breakpoint-lg) {
+  :root {
+    --app-page-padding: 1.5rem;
+  }
+}
+
 /* ============================================================================
    Integração Visual do SunEditor com o Design System do Mantine v7
    ============================================================================ */
