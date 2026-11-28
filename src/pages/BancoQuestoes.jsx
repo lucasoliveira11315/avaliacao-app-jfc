@@ -7,6 +7,7 @@ import ModalImportarBanco from '../components/ModalImportarBanco';
 import ModalEnviarParaAvaliacao from '../components/ModalEnviarParaAvaliacao';
 import CardQuestao from '../components/CardQuestao';
 import BarraLateralBanco from '../components/BarraLateralBanco';
+import BarraAcoesBanco from '../components/BarraAcoesBanco';
 
 function BancoQuestoes() {
   const { usuario } = useOutletContext();
@@ -354,53 +355,22 @@ function BancoQuestoes() {
             <p role="alert">{erroCarregamento}</p>
           ) : (
             <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
-                <h2 style={{ margin: 0, color: '#333', wordBreak: 'break-word' }}>
-                  {filtroAtual.nome}
-                </h2>
-
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', width: '100%' }}>
-                  {filtroAtual.tipo === 'avaliacao' && (
-                    <>
-                      <button onClick={abrirModalCompartilhar} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eff6ff', color: '#3b82f6', border: '1px solid #bfdbfe', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>⚙️ Configurações / Link</button>
-                      <button onClick={() => navigate(`/resultados/${filtroAtual.id}`)} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold', flexShrink: 0 }}>📊 Ver Resultados / Provas</button>
-                    </>
-                  )}
-
-                  <button onClick={() => { setEditandoId(null); setExibindoFormNova(true); }} disabled={exibindoFormNova} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}>
-                    ➕ Nova Questão Manual
-                  </button>
-
-                  {filtroAtual.tipo === 'avaliacao' && (
-                    <button onClick={abrirModalImportarDoBanco} style={{ whiteSpace: 'nowrap', padding: '8px 12px', backgroundColor: '#eef2ff', color: '#4f46e5', border: '1px solid #a5b4fc', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', flexShrink: 0 }}>
-                      📥 Importar do Banco
-                    </button>
-                  )}
-
-                  {filtroAtual.tipo === 'avaliacao' && (
-                    <button
-                      disabled={processandoLote}
-                      onClick={excluirAvaliacaoAtual}
-                      style={{
-                        whiteSpace: 'nowrap',
-                        padding: '8px 12px',
-                        backgroundColor: '#fee2e2',
-                        color: '#dc2626',
-                        border: '1px solid #fca5a5',
-                        borderRadius: '4px',
-                        cursor: processandoLote ? 'wait' : 'pointer',
-                        fontSize: '13px',
-                        fontWeight: 'bold',
-                        flexShrink: 0
-                      }}
-                    >
-                      {excluindoAvaliacao
-                        ? 'Excluindo avaliação...'
-                        : '🗑️ Excluir Avaliação'}
-                    </button>
-                  )}
-                </div>
-              </div>
+              <BarraAcoesBanco
+                filtroAtual={filtroAtual}
+                exibindoFormNova={exibindoFormNova}
+                processandoLote={processandoLote}
+                excluindoAvaliacao={excluindoAvaliacao}
+                onCompartilhar={abrirModalCompartilhar}
+                onVerResultados={() =>
+                  navigate(`/resultados/${filtroAtual.id}`)
+                }
+                onNovaQuestao={() => {
+                  setEditandoId(null);
+                  setExibindoFormNova(true);
+                }}
+                onImportar={abrirModalImportarDoBanco}
+                onExcluirAvaliacao={excluirAvaliacaoAtual}
+              />
 
               {/* FORMULÁRIO DE NOVA QUESTÃO */}
               {exibindoFormNova && (

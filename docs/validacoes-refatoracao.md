@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 108 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração de consultas e gravações para serviço e hook estão presentes no código. O hook oferece dados e comandos sem expor setters. Os seis cenários da barra lateral acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 118 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, da barra lateral e da barra de ações da pasta, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração de consultas e gravações para serviço e hook estão presentes no código. O hook oferece dados e comandos sem expor setters. Os cinco cenários da barra de ações das selecionadas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -190,6 +190,26 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | B04 | Exibir mensagem quando não houver avaliações disponíveis ou quando a busca não encontrar avaliações. Atualizações das avaliações recebidas por criação, exclusão e configuração devem aparecer conforme a busca local em vigor, sem remontar a barra lateral ao trocar filtros. |
 | B05 | Durante a exclusão de avaliação, bloquear busca e botões da barra lateral, incluindo uso do teclado, preservando o inert do painel e a guarda no comando da página. Após sucesso ou falha, liberar os controles. |
 | B06 | Digitar na busca local não renderiza novamente BancoQuestoes nem seus cartões. Instrumentar renderizações após a montagem e considerar StrictMode; mudanças de filtro, avaliações e bloqueio podem atualizar o componente legitimamente. |
+
+## BarraAcoesBanco
+
+| ID | Comportamento esperado |
+| --- | --- |
+| K01 | Exibir o título do filtro recebido. Em Todas e Avulsas, exibir apenas Nova Questão Manual; em uma avaliação, exibir também Configurações/Link, Resultados, Importar do Banco e Excluir Avaliação. |
+| K02 | Cada botão chama seu callback uma vez. A página mantém a navegação para os resultados do ID correto, a abertura dos modais e a limpeza de editandoId ao abrir nova questão. |
+| K03 | Nova Questão Manual fica desabilitado enquanto seu formulário estiver aberto. Excluir Avaliação fica desabilitado durante qualquer operação em lote e mostra texto e indicador de processamento durante a exclusão da avaliação; preservar o inert externo durante essa exclusão. |
+| K04 | Preservar as confirmações e recusas da exclusão de avaliação, incluindo formulário aberto e opção de manter questões como avulsas. O componente não realiza consultas, gravações, confirmações ou navegação diretamente. |
+| K05 | Em espaço reduzido, os botões quebram linha e continuam acessíveis pelo teclado; títulos longos não devem sobrepor os controles. A extração não altera a barra de ações das selecionadas, os formulários, a busca por enunciado ou os critérios anteriores de seleção e operações em lote. |
+
+## BarraAcoesSelecionadas
+
+| ID | Comportamento esperado |
+| --- | --- |
+| V01 | Sem selecionadas, não exibir a barra. Com seleção, exibir a quantidade recebida com singular ou plural correto e os comandos de envio, criação de avaliação e exclusão. Contar também selecionadas ocultas pela busca. |
+| V02 | Cada botão aciona o callback correto, mantendo na página a validação de destino, a solicitação de nome e as confirmações de exclusão. O componente não mantém outra cópia da seleção nem grava documentos diretamente. |
+| V03 | Durante qualquer operação em lote, os três botões ficam desabilitados. Durante criação ou exclusão das selecionadas, o botão correspondente mostra texto e indicador de processamento; preservar o bloqueio por ref da página contra chamadas repetidas. |
+| V04 | Preservar N08: durante a criação, a lista continua permitindo selecionar outras questões e o contador acompanha a seleção atual; a conclusão limpa apenas os IDs capturados no início. Durante exclusão das selecionadas, preservar o inert da lista e os critérios D01 a D08. |
+| V05 | Ao excluir ou enviar a última selecionada com sucesso, ocultar a barra; cancelar ou falhar preserva a seleção conforme os critérios anteriores. Os botões quebram linha em espaço reduzido e continuam acessíveis pelo teclado quando habilitados. |
 
 ## Orientações para implementar os testes
 
