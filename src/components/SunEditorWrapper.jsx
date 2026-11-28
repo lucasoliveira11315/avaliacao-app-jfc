@@ -44,16 +44,26 @@ const OPCOES_EDITOR = {
   height: 'auto',
   minHeight: '110px',
   popupDisplay: 'full',
-  katex: { src: katexSeguro }, // Integra o renderizador seguro de LaTeX
+  katex: { src: katexSeguro },
   buttonList: [
     ['bold', 'underline', 'italic', 'strike'],
     ['fontColor', 'hiliteColor'],
     ['align', 'list'],
-    ['table', 'link', 'image', 'math'], // 'math' é o botão de fórmulas
-    ['fullScreen', 'codeView']
+    ['table', 'link', 'image', 'math'],
+    ['fullScreen', 'codeView'],
+    ['%360', [
+      ['bold', 'italic'],
+      ['image', 'math'],
+      [
+        ':more-Mais opções-default.more_vertical',
+        'underline', 'strike', 'fontColor', 'hiliteColor',
+        'align', 'list', 'table', 'link', 'fullScreen', 'codeView'
+      ]
+    ]]
   ],
+  stickyToolbar: -1,
   resizingBar: true,
-  showPathLabel: true,
+  showPathLabel: false,
   defaultStyle: 'font-family: var(--mantine-font-family, inherit); font-size: 14px;'
 };
 

@@ -1,0 +1,135 @@
+.formulario {
+  --questao-tamanho-controle: 28px;
+  min-width: 0;
+}
+
+.listaAlternativas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alternativa {
+  display: grid;
+  grid-template-columns:
+    var(--questao-tamanho-controle)
+    var(--questao-tamanho-controle)
+    minmax(0, 1fr)
+    var(--questao-tamanho-controle);
+  grid-template-areas: "resposta editar conteudo remover";
+  align-items: center;
+  gap: 8px;
+}
+
+.alternativa .resposta,
+.alternativa .editar,
+.alternativa .remover {
+  --ai-size: var(--questao-tamanho-controle);
+}
+
+.resposta {
+  grid-area: resposta;
+}
+
+.editar {
+  grid-area: editar;
+}
+
+.remover {
+  grid-area: remover;
+}
+
+.conteudoAlternativa {
+  grid-area: conteudo;
+  min-width: 0;
+}
+
+.previa {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-body);
+  font-size: var(--mantine-font-size-sm);
+  cursor: pointer;
+}
+
+.previa:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.acoes {
+  min-width: 0;
+}
+
+.acoes > button {
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  padding-block: 8px;
+}
+
+.acoes :global(.mantine-Button-label) {
+  white-space: normal;
+}
+
+.conteudoModal {
+  min-width: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .formulario {
+    --questao-tamanho-controle: 44px;
+  }
+
+  .alternativa {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-areas:
+      "resposta editar remover"
+      "conteudo conteudo conteudo";
+  }
+
+  .editar {
+    justify-self: start;
+  }
+
+  .previa {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 1rem;
+  }
+
+  .formulario :global(.mantine-Input-input) {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .formulario :global(.mantine-Radio-body) {
+    align-items: center;
+  }
+
+  .formulario :global(.mantine-Radio-label) {
+    padding-block: 12px;
+  }
+
+  .acoes > button {
+    flex-basis: 100%;
+    width: 100%;
+    min-height: 44px;
+    padding-block: 12px;
+  }
+
+  .adicionar {
+    min-height: 44px;
+  }
+
+  .fecharModal {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

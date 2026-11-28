@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 150 cenários abaixo estão pendentes. A componentização, a separação entre serviço, hook e página, a padronização de datas, o Drawer, as ações compartilhadas e os acionadores flutuantes estão presentes no código. A primeira etapa da responsividade centralizou o reset e os espaçamentos. A segunda etapa está proposta: compartilhar estilos de enunciados e alternativas, conter imagens e oferecer rolagem local para conteúdo largo. A compilação e o lint em memória da proposta não representam aplicação das mudanças nem validação visual.
+Situação da automação: todos os 160 cenários abaixo estão pendentes. A componentização, a separação entre serviço, hook e página, a padronização de datas, o Drawer, as ações compartilhadas e os acionadores flutuantes estão presentes no código. As etapas 1 e 2 da responsividade estão aplicadas. A etapa 3 está em ajuste: o usuário rejeitou a ampliação e o empilhamento no desktop. A correção proposta restaura a apresentação compacta e restringe os controles maiores e o empilhamento ao viewport abaixo de 48em. A compilação e o lint em memória não representam aplicação da correção nem aprovação visual.
 
 ## ModalCompartilhar
 
@@ -257,7 +257,7 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 ## Responsividade: conteúdo compartilhado
 
-Os critérios RC descrevem a proposta da segunda etapa; sua aplicação e validação no navegador continuam pendentes.
+Os critérios RC descrevem a segunda etapa, presente no código e relatada como concluída pelo usuário. A automação continua pendente.
 
 | ID | Comportamento esperado |
 | --- | --- |
@@ -269,6 +269,23 @@ Os critérios RC descrevem a proposta da segunda etapa; sua aplicação e valida
 | RC06 | Alternativas preservam letra, seleção e indicação de acerto. A prévia HTML do formulário recebe quill-content; abrir o editor completo e salvar/cancelar mantém os critérios F08 a F10. |
 | RC07 | Conferir a prévia de impressão com texto, imagem, tabela e fórmula. A região compartilhada libera overflow na impressão, sem depender da posição anterior de rolagem. Registrar tabelas/fórmulas que ainda excedam a largura da folha para o ajuste específico dos relatórios. |
 | RC08 | As mudanças são de apresentação e não reescrevem o HTML salvo nem modificam respostas, correção ou documentos no Firestore. Conferir também os usos no resultado do aluno e na auditoria do professor. |
+
+## Responsividade: formulário e SunEditor
+
+Os critérios RF incorporam a correção solicitada para preservar a apresentação compacta no desktop; sua aplicação e validação no navegador continuam pendentes.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RF01 | A partir de 48em de viewport, manter letra, edição, conteúdo e remoção na mesma linha, inclusive no formulário estreito do Dashboard; rodapés não devem virar coluna apenas pela largura do componente. Abaixo de 48em, apresentar conteúdo da alternativa em linha separada e ações finais em coluna. |
+| RF02 | No desktop, controles das alternativas medem 28 por 28 px, campos usam seus tamanhos nativos e a prévia formatada tem altura mínima de 36 px. Abaixo de 48em, controles medem 44 por 44 px e campos usam fonte de 1rem e altura mínima de 44 px. Conferir também os rótulos de tipo de questão no celular. |
+| RF03 | Preservar seleção correta, conteúdo e reindexação das alternativas. Desabilitar remoção com duas alternativas e inclusão com 26; manter as guardas existentes. A prévia formatada abre por clique, Enter ou Espaço, e o foco é visível. |
+| RF04 | Os rodapés preservam salvar, cancelar, adicionar abaixo e excluir conforme as propriedades recebidas. No desktop, manter botões compactos com altura mínima de 36 px; no celular, empilhar com altura mínima de 44 px. Rótulos extensos quebram sem transbordamento. Conferir também o botão de adicionar alternativa e o rodapé do modal. |
+| RF05 | Abaixo de 48em, o modal de alternativa ocupa a tela; acima disso permanece centralizado. Clicar fora não fecha. Redimensionar e girar o aparelho preservam a instância do editor e o rascunho; Concluir e Cancelar preservam F09. |
+| RF06 | Abaixo de 360 px de largura da toolbar, apresentar negrito, itálico, imagem e fórmula diretamente, com os demais recursos no grupo Mais opções. Nas larguras desktop relatadas pelo usuário, apresentar a toolbar completa. Preservar os 14 recursos e conferir inicialização, redimensionamento e tela cheia sem reinicializar o conteúdo. |
+| RF07 | No desktop, preservar os botões de 30 por 30 px da toolbar e a fonte padrão de 14 px do editor. Abaixo de 48em de viewport, usar toolbar de 40 por 40 px e fonte de 16 px no editor. A simulação de ponteiro coarse, isoladamente, não deve ampliar os controles no viewport desktop. Conferir 320, 360, 390 e 1280 px. |
+| RF08 | Diálogos nativos de imagem, link e fórmula respeitam a largura e a altura disponíveis, permitindo rolagem até os controles de fechamento e confirmação. Conferir teclado virtual, orientação paisagem e área segura, inclusive dentro do modal Mantine. |
+| RF09 | Preservar F08 a F12: HTML antigo, fórmulas e imagens, captura do enunciado antes de 300 ms, callbacks de revisão da IA e bloqueios durante gravação. A toolbar não depende de novos estados React nem altera as chaves usadas para resetar os editores. |
+| RF10 | Retirar a contenção e as container queries introduzidas na primeira proposta do formulário. Não aplicar contenção de layout ao ancestral do SunEditor. Tela cheia e diálogos fixed do editor devem continuar ocupando a área esperada. Não alterar dados ou serviços do Firestore nesta etapa. |
 
 ## Orientações para implementar os testes
 

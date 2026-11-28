@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
-import { Title, Stack, Radio, Group, Badge, TextInput, Button, Select, Textarea, Text, ActionIcon, Modal, Box } from '@mantine/core';
-import { IconPencil } from '@tabler/icons-react';
+import { Title, Stack, Radio, Group, TextInput, Button, Select, Textarea, Text, ActionIcon, Modal, Box, useMantineTheme } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import { IconPencil, IconX } from '@tabler/icons-react';
 import SunEditorWrapper from './SunEditorWrapper';
 import { ESTADO_INICIAL_QUESTAO, htmlEstaVazio, contemHtml, normalizarHtmlOpcao, converterLatexParaSunEditor, formatarQuestaoParaBanco } from '../utils/questoes';
+import classes from './FormularioQuestao.module.css';
 
 function FormularioQuestao({
   questaoId = null, // Identificador único para callbacks estáveis em listas
@@ -27,6 +29,8 @@ function FormularioQuestao({
   titulo = '✍️ Inserção Manual',
   textoBotaoSalvar = 'Salvar Questão Individualmente'
 }) {
+  const theme = useMantineTheme();
+  const modalTelaCheia = useMediaQuery(`(width < ${theme.breakpoints.sm})`);
   // Estado unificado da questão (exceto a digitação em tempo real do SunEditor, que fica em ref)
   const [dados, setDados] = useState(() => ({
     ...ESTADO_INICIAL_QUESTAO,
@@ -268,7 +272,11 @@ function FormularioQuestao({
 
   return (
     <>
-      <form onSubmit={salvarQuestao} aria-busy={carregando}>
+      <form
+        className={classes.formulario}
+        onSubmit={salvarQuestao}
+        aria-busy={carregando}
+      >
         <fieldset
           disabled={carregando}
           inert={carregando}
@@ -299,107 +307,108 @@ function FormularioQuestao({
             {dados.tipo === 'multipla' ? (
               <>
                 <Text size="xs" c="dimmed">
-                  Clique na letra (A, B, C...) para marcar a alternativa correta:
+                  Toque ou clique na letra (A, B, C...) para marcar a alternativa correta:
                 </Text>
                 {!Object.hasOwn(dados.opcoes || {}, dados.respostaCorreta) && (
                   <Text size="sm" c="orange" role="status">
                     Gabarito não identificado. Selecione a alternativa correta antes de salvar.
                   </Text>
                 )}
-                {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
-                  const isCorreta = dados.respostaCorreta === letra;
-                  const possuiHtmlOuLatex = contemHtml(opcaoTexto);
-                  return (
-                    <Group key={letra} gap="xs">
-                      <Badge
-                        component="button"
-                        type="button"
-                        translate="no"
-                        size="lg"
-                        circle
-                        variant="filled"
-                        color={isCorreta ? 'green' : 'gray'}
-                        onClick={() => atualizarCampo('respostaCorreta', letra)}
-                        title={isCorreta ? `Alternativa ${letra} (Correta)` : `Marcar alternativa ${letra} como correta`}
-                        style={{
-                          cursor: 'pointer',
-                          border: isCorreta ? '2px solid #15803d' : 'none',
-                          transition: 'transform 0.1s ease, background-color 0.15s ease',
-                          transform: isCorreta ? 'scale(1.08)' : 'scale(1)'
-                        }}
-                      >
-                        {letra}
-                      </Badge>
+                <div className={classes.listaAlternativas}>
+                  {Object.entries(dados.opcoes || {}).map(([letra, opcaoTexto]) => {
+                    const isCorreta = dados.respostaCorreta === letra;
+                    const possuiHtmlOuLatex = contemHtml(opcaoTexto);
 
-                      <ActionIcon
-                        variant="subtle"
-                        color="gray"
-                        size="sm"
-                        type="button"
-                        onClick={() => abrirEditorOpcao(letra)}
-                        title={`Abrir editor completo (LaTeX / formatação) para a opção ${letra}`}
-                        aria-label={`Abrir editor completo para a opção ${letra}`}
-                      >
-                        <IconPencil size={16} stroke={1.8} />
-                      </ActionIcon>
-
-                      {possuiHtmlOuLatex ? (
-                        <Box
-                          onClick={() => abrirEditorOpcao(letra)}
-                          title={`Clique para editar a opção ${letra} no SunEditor`}
-                          style={{
-                            flex: 1,
-                            minHeight: '36px',
-                            padding: '6px 12px',
-                            border: '1px solid var(--mantine-color-default-border, #ced4da)',
-                            borderRadius: 'var(--mantine-radius-default, 4px)',
-                            backgroundColor: 'var(--mantine-color-body, #fff)',
-                            fontSize: 'var(--mantine-font-size-sm, 14px)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            cursor: 'pointer',
-                            overflowX: 'auto'
-                          }}
+                    return (
+                      <div key={letra} className={classes.alternativa}>
+                        <ActionIcon
+                          component="button"
+                          type="button"
+                          translate="no"
+                          radius="xl"
+                          className={classes.resposta}
+                          aria-pressed={isCorreta}
+                          aria-label={`Marcar alternativa ${letra} como correta`}
+                          variant="filled"
+                          color={isCorreta ? 'green' : 'gray'}
+                          onClick={() => atualizarCampo('respostaCorreta', letra)}
+                          title={isCorreta ? `Alternativa ${letra} (Correta)` : `Marcar alternativa ${letra} como correta`}
                         >
-                          <div
-                            className="quill-content opcao-conteudo"
-                            style={{ width: '100%' }}
-                            dangerouslySetInnerHTML={{ __html: opcaoTexto }}
-                          />
-                        </Box>
-                      ) : (
-                        <TextInput
-                          style={{ flex: 1 }}
-                          value={opcaoTexto}
-                          onChange={(e) => atualizarOpcao(letra, e.target.value)}
-                          onBlur={() => {
-                            const convertido = converterLatexParaSunEditor(opcaoTexto);
-                            if (convertido !== opcaoTexto) {
-                              atualizarOpcao(letra, convertido);
-                            }
-                          }}
-                          placeholder={`Opção ${letra}`}
-                          required
-                        />
-                      )}
+                          <Text component="span" fw={700}>{letra}</Text>
+                        </ActionIcon>
 
-                      <Button
-                        color="red"
-                        variant="subtle"
-                        type="button"
-                        onClick={() => removerOpcao(letra)}
-                      >
-                        X
-                      </Button>
-                    </Group>
-                  );
-                })}
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          className={classes.editar}
+                          type="button"
+                          onClick={() => abrirEditorOpcao(letra)}
+                          title={`Abrir editor completo (LaTeX / formatação) para a opção ${letra}`}
+                          aria-label={`Abrir editor completo para a opção ${letra}`}
+                        >
+                          <IconPencil size={16} stroke={1.8} />
+                        </ActionIcon>
+
+                        {possuiHtmlOuLatex ? (
+                          <Box
+                            className={`${classes.conteudoAlternativa} ${classes.previa}`}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Editar conteúdo da alternativa ${letra}`}
+                            onKeyDown={(evento) => {
+                              if (evento.key === 'Enter' || evento.key === ' ') {
+                                evento.preventDefault();
+                                abrirEditorOpcao(letra);
+                              }
+                            }}
+                            onClick={() => abrirEditorOpcao(letra)}
+                            title={`Clique para editar a opção ${letra} no SunEditor`}
+                          >
+                            <div
+                              className="quill-content opcao-conteudo"
+                              style={{ width: '100%' }}
+                              dangerouslySetInnerHTML={{ __html: opcaoTexto }}
+                            />
+                          </Box>
+                        ) : (
+                          <TextInput
+                            className={classes.conteudoAlternativa}
+                            value={opcaoTexto}
+                            onChange={(e) => atualizarOpcao(letra, e.target.value)}
+                            onBlur={() => {
+                              const convertido = converterLatexParaSunEditor(opcaoTexto);
+                              if (convertido !== opcaoTexto) {
+                                atualizarOpcao(letra, convertido);
+                              }
+                            }}
+                            placeholder={`Opção ${letra}`}
+                            required
+                          />
+                        )}
+
+                        <ActionIcon
+                          className={classes.remover}
+                          aria-label={`Remover alternativa ${letra}`}
+                          disabled={Object.keys(dados.opcoes || {}).length <= 2}
+                          color="red"
+                          variant="subtle"
+                          type="button"
+                          onClick={() => removerOpcao(letra)}
+                        >
+                          <IconX size={18} />
+                        </ActionIcon>
+                      </div>
+                    );
+                  })}
+                </div>
 
                 <Button
                   type="button"
                   variant="light"
                   color="gray"
                   onClick={adicionarOpcao}
+                  className={classes.adicionar}
+                  disabled={Object.keys(dados.opcoes || {}).length >= 26}
                 >
                   + Adicionar Alternativa
                 </Button>
@@ -425,7 +434,7 @@ function FormularioQuestao({
               />
             )}
 
-            <Group mt="sm" gap="sm">
+            <Group mt="sm" gap="sm" className={classes.acoes}>
               <Button
                 type="submit"
                 color="green"
@@ -482,11 +491,14 @@ function FormularioQuestao({
         onClose={() => setOpcaoEmEdicao(null)}
         title={opcaoEmEdicao ? `Editar Alternativa ${opcaoEmEdicao}` : 'Editar Alternativa'}
         size="lg"
-        centered
+        fullScreen={modalTelaCheia}
+        centered={!modalTelaCheia}
+        closeOnClickOutside={false}
+        classNames={{ closeButton: classes.fecharModal }}
         trapFocus={false}
       >
         {opcaoEmEdicao && (
-          <Stack gap="md">
+          <Stack gap="md" className={classes.conteudoModal}>
             <Text size="xs" c="dimmed">
               Dica: clique sobre uma fórmula matemática para editá-la ou excluí-la, ou digite normalmente ao lado dela.
             </Text>
@@ -498,7 +510,11 @@ function FormularioQuestao({
               }}
               placeholder={`Digite o texto ou fórmula da alternativa ${opcaoEmEdicao}...`}
             />
-            <Group justify="flex-end" gap="sm">
+            <Group
+              justify="flex-end"
+              gap="sm"
+              className={classes.acoes}
+            >
               <Button
                 variant="default"
                 type="button"

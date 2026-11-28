@@ -108,13 +108,44 @@ body,
   padding: 10px 12px !important;
 }
 
-/* Garante que o popup de fórmulas (math) e imagens do SunEditor não seja cortado dentro de um Modal */
+/* Diálogos nativos de imagem, link e fórmula */
 .sun-editor .se-dialog {
   position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  width: 100vw !important;
+  inset: 0 !important;
+  width: 100% !important;
   height: 100vh !important;
+  height: 100dvh !important;
+}
+
+.sun-editor .se-dialog .se-dialog-inner {
+  overflow: auto;
+  padding: 12px;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+.sun-editor .se-dialog .se-dialog-inner .se-dialog-content {
+  width: 100% !important;
+  max-width: 500px !important;
+  margin: 0 auto !important;
+}
+
+.sun-editor .se-dialog input,
+.sun-editor .se-dialog textarea,
+.sun-editor .se-dialog select {
+  max-width: 100%;
+  font-size: 16px !important;
+}
+
+.sun-editor .se-dialog .se-dialog-header {
+  height: auto;
+  min-height: 60px;
+}
+
+.sun-editor .se-dialog .se-dialog-close,
+.sun-editor .se-dialog .se-btn-primary {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Destaque visual para indicar que fórmulas KaTeX dentro do SunEditor são clicáveis para edição */
@@ -175,5 +206,16 @@ body,
 @media print {
   .quill-content {
     overflow: visible;
+  }
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .sun-editor .se-toolbar .se-btn {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .sun-editor .sun-editor-editable {
+    font-size: 16px !important;
   }
 }
