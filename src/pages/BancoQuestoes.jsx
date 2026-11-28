@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  buscarAvaliacoes,
-  buscarQuestoesDoBanco,
   buscarQuestoesParaImportacao,
   salvarConfiguracoesDaAvaliacao,
   criarQuestaoNoBanco,
@@ -12,6 +10,8 @@ import {
   copiarQuestoesParaAvaliacao,
   criarAvaliacaoComQuestoes
 } from '../services/bancoQuestoesService';
+
+import useBancoQuestoes from '../hooks/useBancoQuestoes';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import FormularioQuestao from '../components/FormularioQuestao';
 import ModalCompartilhar from '../components/ModalCompartilhar';
@@ -25,12 +25,17 @@ function BancoQuestoes() {
   const professorId = usuario.uid;
 
 
-  const [avaliacoes, setAvaliacaoes] = useState([]);
-  const [filtroAtual, setFiltroAtual] = useState(null);
-  const [questoes, setQuestoes] = useState([]);
-  const [carregando, setCarregando] = useState(false);
-  const [erroCarregamento, setErroCarregamento] = useState('');
-  const carregamentoQuestoesRef = useRef(0);
+  const {
+    avaliacoes,
+    setAvaliacaoes,
+    filtroAtual,
+    setFiltroAtual,
+    questoes,
+    setQuestoes,
+    carregando,
+    erroCarregamento,
+    carregarQuestoes: carregarQuestoesDoFiltro
+  } = useBancoQuestoes(professorId);
 
   const [termoBusca, setTermoBusca] = useState('');
   const [buscaAvaliacao, setBuscaAvaliacao] = useState('');
@@ -58,81 +63,15 @@ function BancoQuestoes() {
     (avaliacao) => avaliacao.id !== filtroAtual?.id
   );
 
-  useEffect(() => {
-    let ativo = true;
-
-    buscarAvaliacoes(professorId)
-      .then((lista) => {
-        if (ativo) setAvaliacaoes(lista);
-      })
-      .catch((erro) => {
-        if (ativo) {
-          console.error('Erro ao buscar avaliações:', erro);
-        }
-      });
-
-    return () => {
-      ativo = false;
-      carregamentoQuestoesRef.current += 1;
-    };
-  }, [professorId]);
-
   const carregarQuestoes = async (tipo, avaliacao = null) => {
     if (operacaoEmLoteRef.current === 'exclusaoAvaliacao') return;
 
-    const idCarregamento = ++carregamentoQuestoesRef.current;
-
-    const aindaAtual = () =>
-      idCarregamento === carregamentoQuestoesRef.current;
-
-    setCarregando(true);
-    setErroCarregamento('');
-    setQuestoes([]);
     setTermoBusca('');
     setEditandoId(null);
     setSelecionadas([]);
     setExibindoFormNova(false);
 
-    if (tipo === 'avaliacao') {
-      setFiltroAtual({ tipo: 'avaliacao', ...avaliacao });
-    } else if (tipo === 'todas') {
-      setFiltroAtual({
-        tipo: 'todas',
-        id: 'todas',
-        nome: 'Todas as Questões'
-      });
-    } else if (tipo === 'avulsas') {
-      setFiltroAtual({
-        tipo: 'avulsas',
-        id: 'avulsas',
-        nome: 'Questões Avulsas'
-      });
-    }
-
-    try {
-      const listaQuestoes = await buscarQuestoesDoBanco({
-        professorId,
-        tipo,
-        avaliacaoId: avaliacao?.id
-      });
-
-      if (aindaAtual()) {
-        setQuestoes(listaQuestoes);
-      }
-    } catch (erro) {
-      if (aindaAtual()) {
-        console.error('Erro ao carregar questões:', erro);
-
-        setErroCarregamento(
-          'Não foi possível carregar as questões. ' +
-          'Selecione a pasta novamente para tentar outra vez.'
-        );
-      }
-    } finally {
-      if (aindaAtual()) {
-        setCarregando(false);
-      }
-    }
+    await carregarQuestoesDoFiltro(tipo, avaliacao);
   };
 
   const abrirModalCompartilhar = () => {
@@ -236,7 +175,7 @@ function BancoQuestoes() {
     setSelecionadas((atuais) =>
       atuais.filter((id) => id !== idQuestao)
     );
-  }, []);
+  }, [setQuestoes]);
 
   const iniciarEdicao = useCallback((questao) => {
     setExibindoFormNova(false);

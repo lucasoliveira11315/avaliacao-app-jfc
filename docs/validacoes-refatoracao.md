@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 98 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração das consultas, gravações simples e exclusões para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os três cenários de cópias e criação extraídas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 102 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração de consultas e gravações para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os quatro cenários do hook de dados acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -170,6 +170,15 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | T01 | copiarQuestoesParaAvaliacao recebe professorId, destino e escolhidas explicitamente, usa o formatador compartilhado e retorna as cópias somente após um único commit. Preservar os fluxos I01 a I10 e E01 a E10, incluindo documentos de origem, IDs novos, ordem, metadados e falhas sem cópias parciais. |
 | T02 | criarAvaliacaoComQuestoes grava a avaliação e suas cópias no mesmo lote e devolve a avaliação com ID real e Timestamp compatível com a ordenação somente após sucesso. Preservar N01 a N09 e o bloqueio compartilhado com exclusões; a montagem de cópias não deve executar um commit separado. |
 | T03 | BancoQuestoes usa o serviço para os acessos persistentes anteriormente diretos e remove as funções locais de montagem/cópia e os imports de db, Firestore e formatarQuestaoParaBanco que ficaram sem uso. Confirmações, erros, lista local e seleção continuam na página; rejeições do serviço não atualizam a interface como sucesso. |
+
+## Extração do carregamento para useBancoQuestoes
+
+| ID | Comportamento esperado |
+| --- | --- |
+| H01 | useBancoQuestoes concentra as listas de avaliações e questões, o filtro atual, o carregamento e seu erro. A página consome uma única instância do hook, sem duplicar os estados e o efeito removidos. Preservar A01 a A05 e L01 a L07. |
+| H02 | O comando carregarQuestoes da página mantém o bloqueio durante exclusão de avaliação e limpa busca, edição, seleção e formulário antes de delegar ao comando do hook. O alias carregarQuestoesDoFiltro impede recursão acidental. |
+| H03 | As gravações que continuam na página atualizam os estados fornecidos pelo hook após sucesso. Preservar criação, edição, exclusão, compartilhamento, importação e envio conforme critérios anteriores, incluindo ordenação, seleção e erros. |
+| H04 | A exclusão individual inclui setQuestoes nas dependências do useCallback, mantendo a referência estável do setter React e dos callbacks quando suas dependências não mudam. A extração do hook não deve ser apresentada como isolamento de renderizações; preservar Q06 e as demais validações de renderização. |
 
 ## Orientações para implementar os testes
 
