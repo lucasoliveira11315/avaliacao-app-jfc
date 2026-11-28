@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 129 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão e das três barras, o consumo do contexto da rota e a separação entre serviço, hook e página estão presentes no código. Os critérios R01 a R05 descrevem a padronização de datas proposta anteriormente. A próxima alteração proposta ajusta a interface para uma coluna e pastas em Drawer nas telas menores e substitui as barras de botões por ações principais e menus; os critérios das barras foram atualizados e foram acrescentados seis cenários responsivos.
+Situação da automação: todos os 136 cenários abaixo estão pendentes. A componentização, a separação entre serviço, hook e página, a padronização de datas e o layout com pastas em Drawer estão presentes no código. A próxima alteração proposta restaura botões em linha no desktop e acrescenta dois acionadores flutuantes no celular, compartilhando as definições das ações. Os critérios das barras e dos pontos de quebra foram atualizados, e foram acrescentados sete cenários dos controles flutuantes.
 
 ## ModalCompartilhar
 
@@ -195,21 +195,21 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 | ID | Comportamento esperado |
 | --- | --- |
-| K01 | Com a proposta responsiva aplicada, exibir o título do filtro e Nova questão; em uma avaliação, exibir também Mais com Resultados, Importar questões, Configurações e link e Excluir avaliação separado e em vermelho. |
+| K01 | Com a proposta de ações compartilhadas aplicada, exibir o título do filtro em todas as larguras. A partir de 62em, apresentar ações gerais em botões na mesma linha, incluindo Adicionar questão e, quando uma avaliação estiver aberta, Configurações, Resultados, Importar e Excluir avaliação em vermelho. |
 | K02 | Cada ação chama seu callback uma vez. A página mantém a navegação para os resultados do ID correto, a abertura dos modais e a limpeza de editandoId ao abrir nova questão. |
-| K03 | Nova questão fica desabilitado enquanto seu formulário estiver aberto. Com a proposta responsiva aplicada, Mais fica desabilitado durante qualquer operação em lote e mostra indicador durante exclusão da avaliação; preservar o status externo e o inert do painel durante essa exclusão. |
+| K03 | Adicionar questão fica desabilitado enquanto seu formulário estiver aberto. Com a proposta de ações compartilhadas aplicada, todos os botões de ação ficam desabilitados durante operações em lote; Excluir avaliação mostra indicador durante sua execução. Preservar o status externo e o inert do painel durante essa exclusão. |
 | K04 | Preservar as confirmações e recusas da exclusão de avaliação, incluindo formulário aberto e opção de manter questões como avulsas. O componente não realiza consultas, gravações, confirmações ou navegação diretamente. |
-| K05 | Com a proposta responsiva aplicada, Nova questão e Mais permanecem em uma linha nas larguras de validação; títulos longos podem quebrar linha sem sobrepor controles. Menu funciona por teclado, fecha por Escape e devolve o foco ao acionador. Preservar formulários, busca e critérios anteriores de seleção e operações em lote. |
+| K05 | Com a proposta de ações compartilhadas aplicada, os botões gerais permanecem em linha a partir de 62em, sem dropdown. Títulos longos podem quebrar linha sem sobrepor controles. Abaixo de 62em, as ações ficam no menu flutuante, mantendo o título no painel. Preservar formulários, busca e critérios anteriores de seleção e operações em lote. |
 
 ## BarraAcoesSelecionadas
 
 | ID | Comportamento esperado |
 | --- | --- |
-| V01 | Sem selecionadas, não exibir a barra. Com a proposta responsiva aplicada, exibir quantidade com singular ou plural e menu Ações com envio, criação de avaliação e exclusão. Contar também selecionadas ocultas pela busca. |
+| V01 | Sem selecionadas, não exibir a barra. Com a proposta de ações compartilhadas aplicada, a partir de 62em exibir contador e botões de envio, criação de avaliação e exclusão na mesma linha. Abaixo disso, apresentar o contador no acionador flutuante contextual. Contar também selecionadas ocultas pela busca. |
 | V02 | Cada ação chama o callback correto, mantendo na página a validação de destino, a solicitação de nome e as confirmações de exclusão. O componente não mantém outra cópia da seleção nem grava documentos diretamente. |
-| V03 | Com a proposta responsiva aplicada, durante qualquer operação em lote o acionador e os itens do menu ficam desabilitados. Durante criação ou exclusão das selecionadas, o acionador mostra texto e indicador de processamento; preservar o bloqueio por ref da página contra chamadas repetidas. |
+| V03 | Com a proposta de ações compartilhadas aplicada, durante qualquer operação em lote os botões desktop, acionadores móveis e itens de ações ficam desabilitados. Durante criação ou exclusão das selecionadas, o botão desktop correspondente e o acionador contextual mostram indicador. Preservar o bloqueio por ref da página contra chamadas repetidas. |
 | V04 | Preservar N08: durante a criação, a lista continua permitindo selecionar outras questões e o contador acompanha a seleção atual; a conclusão limpa apenas os IDs capturados no início. Durante exclusão das selecionadas, preservar o inert da lista e os critérios D01 a D08. |
-| V05 | Ao excluir ou enviar a última selecionada com sucesso, ocultar a barra; cancelar ou falhar preserva a seleção conforme os critérios anteriores. Com a proposta responsiva aplicada, o contador e o acionador ficam lado a lado nas larguras de validação, e menu e ações continuam acessíveis pelo teclado quando habilitados. |
+| V05 | Ao excluir ou enviar a última selecionada com sucesso, ocultar a barra ou o acionador contextual; cancelar ou falhar preserva a seleção conforme os critérios anteriores. No desktop, conferir contador e botões em linha; no celular, conferir menu acessível pelo teclado e o contador do acionador. |
 
 ## Datas e ordenação do Banco de Questões
 
@@ -225,12 +225,24 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 | ID | Comportamento esperado |
 | --- | --- |
-| U01 | A partir de 62em, exibir a navegação lateral e o painel em duas colunas; abaixo desse ponto, exibir o botão Pastas e avaliações e o painel em uma coluna. Conferir larguras de 320, 360, 390, 768, 1024 e 1280 pixels sem rolagem horizontal da página causada pelo layout e barras. Conteúdos largos devem continuar contidos na região da questão. |
+| U01 | Com a proposta de ações compartilhadas aplicada, a navegação lateral começa em 75em; abaixo disso, usar Drawer e uma coluna. Botões de ações em linha começam em 62em; abaixo disso, usar acionadores flutuantes. Conferir larguras de 320, 360, 390, 768, 1024 e 1280 pixels sem rolagem horizontal da página causada pelo layout e barras. Conteúdos largos devem continuar contidos na região da questão. |
 | U02 | O botão de pastas abre Drawer com busca e filtros. Selecionar um filtro fecha o Drawer e carrega a pasta correta. Escape, fechamento e clique fora funcionam; ao fechar, o foco retorna adequadamente. Redimensionar para desktop fecha a sobreposição e libera a rolagem da página. |
 | U03 | A busca da navegação tem um único estado compartilhado entre a apresentação lateral e o Drawer. Fechar, reabrir e redimensionar preserva seu valor. Somente a apresentação visível deve participar da navegação por teclado; não duplicar consultas ao Firestore pela presença das duas apresentações. |
-| U04 | Durante exclusão de avaliação, preservar a guarda da página, o inert do painel, o bloqueio dos filtros e do botão de abertura do Drawer. Menus não devem permitir acionar comandos por fora desses bloqueios. Liberar controles após sucesso ou rejeição. |
+| U04 | Durante exclusão de avaliação, preservar a guarda da página, o inert do painel, o bloqueio dos filtros e do botão de abertura do Drawer. Os acionadores flutuantes em Portal recebem bloqueio explícito e não devem permitir comandos por fora do inert. Liberar controles após sucesso ou rejeição. |
 | U05 | Manter navegação para Dashboard pelo botão Voltar, título legível, painel sem largura mínima que force transbordamento e mensagem inicial adequada tanto com barra lateral quanto com Drawer. Validar com nomes de avaliação longos e textos em escala ampliada. |
 | U06 | A alteração não modifica os serviços, o hook, as gravações, as confirmações ou a captura de selecionadas. Preservar especialmente N08, D05 e X01 a X08. A aparência é pendente de validação no navegador; lint, CSS compilado ou existência de ícones não comprovam aprovação visual. |
+
+## Ações flutuantes compartilhadas com desktop
+
+| ID | Comportamento esperado |
+| --- | --- |
+| Z01 | Abaixo de 62em, manter o acionador geral no canto inferior direito, inclusive sem pasta selecionada. Nesse estado inicial, Adicionar questão abre o formulário compartilhado e permite salvar como avulsa ou escolher uma avaliação; fechar o formulário restaura a mensagem inicial, sem abrir outra pasta automaticamente. |
+| Z02 | Com seleção, exibir acima do acionador geral um segundo acionador com ícone de seleção e quantidade. Ao zerar a seleção, removê-lo; preservar a contagem de itens ocultos pela busca. |
+| Z03 | Abrir apenas um conjunto de ações por vez, com fundo escurecido, rótulos, ícones, fechamento visível, Escape, clique fora e foco controlado. Conservar o conjunto apresentado durante a animação de saída, sem trocar para as ações do outro menu. |
+| Z04 | Após escolher uma ação, esperar o término do fechamento antes de executar seu callback uma vez. Verificar abertura dos modais de compartilhamento, importação e envio sem disputa de foco, além de navegação, criação e confirmações de exclusão. |
+| Z05 | Desktop e celular usam as mesmas definições de ações, estados de bloqueio e callbacks. Configurações, Resultados, Importar e Excluir avaliação só aparecem com avaliação aberta; exclusões aparecem em vermelho. Fechar sem escolher não grava nem altera seleção. |
+| Z06 | Reservar espaço no fim da página para os dois acionadores e respeitar áreas seguras do aparelho. Em telas baixas, permitir rolagem das ações sem cortar o fechamento. Redimensionar para desktop fecha a sobreposição e oculta os acionadores; conferir teclado virtual e ausência de sobreposição dos controles com os últimos cartões. |
+| Z07 | Durante carregamento ou operação em lote, bloquear acionadores e ações. Ao abrir outros modais da página, suspender os acionadores. Após iniciar criação de avaliação, o menu deve estar fechado e a lista continuar permitindo selecionar outras questões conforme N08. Durante exclusão, manter os bloqueios anteriores. |
 
 ## Orientações para implementar os testes
 

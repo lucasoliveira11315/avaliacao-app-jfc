@@ -18,7 +18,7 @@ export default function BarraLateralBanco({
 }) {
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState(false);
-  const desktop = useMediaQuery('(min-width: 62em)');
+  const desktop = useMediaQuery('(min-width: 75em)');
 
   const avaliacoesFiltradas = avaliacoes.filter((avaliacao) =>
     avaliacao.nome.toLowerCase().includes(busca.toLowerCase())
@@ -104,7 +104,7 @@ export default function BarraLateralBanco({
       <Paper
         component="aside"
         aria-label="Filtros do banco de questões"
-        visibleFrom="md"
+        visibleFrom="lg"
         withBorder
         p="md"
         radius="md"
@@ -113,7 +113,7 @@ export default function BarraLateralBanco({
         {conteudo}
       </Paper>
 
-      <Box hiddenFrom="md">
+      <Box hiddenFrom="lg">
         <Button
           fullWidth
           h={44}

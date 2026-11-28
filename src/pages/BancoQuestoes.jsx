@@ -10,8 +10,12 @@ import BarraLateralBanco from '../components/BarraLateralBanco';
 import BarraAcoesBanco from '../components/BarraAcoesBanco';
 import BarraAcoesSelecionadas from '../components/BarraAcoesSelecionadas';
 import { Button } from '@mantine/core';
-import { IconArrowLeft } from '@tabler/icons-react';
+import {
+  IconArrowLeft, IconChartBar, IconCopy, IconDownload,
+  IconPlus, IconSend, IconSettings, IconTrash
+} from '@tabler/icons-react';
 import classes from './BancoQuestoes.module.css';
+import AcoesFlutuantesBanco from '../components/AcoesFlutuantesBanco';
 
 function BancoQuestoes() {
   const { usuario } = useOutletContext();
@@ -280,6 +284,102 @@ function BancoQuestoes() {
   const questoesFiltradas = questoes.filter(q => q.enunciado.toLowerCase().includes(termoBusca.toLowerCase()));
   const idsSelecionados = new Set(selecionadas);
 
+  const acoesGerais = [
+    {
+      id: 'nova',
+      rotulo: 'Adicionar questão',
+      icone: IconPlus,
+      variante: 'filled',
+      desabilitada: exibindoFormNova,
+      executar: () => {
+        if (operacaoEmLoteRef.current) return;
+
+        setEditandoId(null);
+        setExibindoFormNova(true);
+      }
+    },
+    ...(filtroAtual?.tipo === 'avaliacao' ? [
+      {
+        id: 'configuracoes',
+        rotulo: 'Configurações',
+        icone: IconSettings,
+        executar: abrirModalCompartilhar
+      },
+      {
+        id: 'resultados',
+        rotulo: 'Ver resultados',
+        curto: 'Resultados',
+        icone: IconChartBar,
+        executar: () => navigate(`/resultados/${filtroAtual.id}`)
+      },
+      {
+        id: 'importar',
+        rotulo: 'Importar do banco',
+        curto: 'Importar',
+        icone: IconDownload,
+        executar: abrirModalImportarDoBanco
+      },
+      {
+        id: 'excluir',
+        rotulo: 'Excluir avaliação',
+        icone: IconTrash,
+        cor: 'red',
+        carregando: excluindoAvaliacao,
+        executar: excluirAvaliacaoAtual
+      }
+    ] : [])
+  ];
+
+  const acoesSelecionadas = [
+    {
+      id: 'enviar',
+      rotulo: 'Enviar para avaliação existente',
+      curto: 'Enviar para avaliação',
+      icone: IconSend,
+      executar: abrirModalEnviarParaAvaliacao
+    },
+    {
+      id: 'criar',
+      rotulo: 'Criar avaliação com selecionadas',
+      curto: 'Criar avaliação',
+      icone: IconCopy,
+      carregando: criandoAvaliacao,
+      executar: criarAvaliacaoDasSelecionadas
+    },
+    {
+      id: 'excluir',
+      rotulo: 'Excluir selecionadas',
+      icone: IconTrash,
+      cor: 'red',
+      carregando: excluindoSelecionadas,
+      executar: excluirSelecionadasLote
+    }
+  ];
+
+  const formularioNovaQuestao = exibindoFormNova && (
+    <div
+      style={{
+        backgroundColor: '#f0fdf4',
+        border: '1px solid #34d399',
+        padding: 20,
+        borderRadius: 8,
+        marginBottom: 20
+      }}
+    >
+      <FormularioQuestao
+        professorId={professorId}
+        avaliacoesLista={avaliacoes}
+        permitirSelecaoAvaliacao
+        origem="manual_banco"
+        titulo="Criar questão"
+        textoBotaoSalvar="Salvar questão"
+        onSalvar={salvarNovaQuestao}
+        onCancelar={() => setExibindoFormNova(false)}
+        limparAposSalvar={false}
+      />
+    </div>
+  );
+
   return (
     <div className={classes.pagina}>
 
@@ -353,10 +453,12 @@ function BancoQuestoes() {
 
         <div className={classes.painel}>
           {!filtroAtual ? (
-            <div className={classes.vazio}>
-              <h2>Escolha uma pasta</h2>
-              <p>Selecione Todas, Avulsas ou uma avaliação para ver as questões.</p>
-            </div>
+            exibindoFormNova ? formularioNovaQuestao : (
+              <div className={classes.vazio}>
+                <h2>Escolha uma pasta</h2>
+                <p>Selecione Todas, Avulsas ou uma avaliação para ver as questões.</p>
+              </div>
+            )
           ) : carregando ? (
             <p>Carregando questões...</p>
           ) : erroCarregamento ? (
@@ -365,48 +467,19 @@ function BancoQuestoes() {
             <>
               <BarraAcoesBanco
                 filtroAtual={filtroAtual}
-                exibindoFormNova={exibindoFormNova}
-                processandoLote={processandoLote}
-                excluindoAvaliacao={excluindoAvaliacao}
-                onCompartilhar={abrirModalCompartilhar}
-                onVerResultados={() =>
-                  navigate(`/resultados/${filtroAtual.id}`)
-                }
-                onNovaQuestao={() => {
-                  setEditandoId(null);
-                  setExibindoFormNova(true);
-                }}
-                onImportar={abrirModalImportarDoBanco}
-                onExcluirAvaliacao={excluirAvaliacaoAtual}
+                acoes={acoesGerais}
+                bloqueado={processandoLote}
               />
 
               {/* FORMULÁRIO DE NOVA QUESTÃO */}
-              {exibindoFormNova && (
-                <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #34d399', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
-                  <FormularioQuestao
-                    professorId={professorId}
-                    avaliacoesLista={avaliacoes}
-                    permitirSelecaoAvaliacao
-                    origem="manual_banco"
-                    titulo="Criar questão"
-                    textoBotaoSalvar="Salvar questão"
-                    onSalvar={salvarNovaQuestao}
-                    onCancelar={() => setExibindoFormNova(false)}
-                    limparAposSalvar={false}
-                  />
-                </div>
-              )}
+              {formularioNovaQuestao}
 
               <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }} />
 
               <BarraAcoesSelecionadas
                 quantidade={selecionadas.length}
-                processandoLote={processandoLote}
-                criandoAvaliacao={criandoAvaliacao}
-                excluindoSelecionadas={excluindoSelecionadas}
-                onEnviar={abrirModalEnviarParaAvaliacao}
-                onCriarAvaliacao={criarAvaliacaoDasSelecionadas}
-                onExcluir={excluirSelecionadasLote}
+                acoes={acoesSelecionadas}
+                bloqueado={processandoLote}
               />
 
               <div
@@ -456,6 +529,17 @@ function BancoQuestoes() {
           )}
         </div>
       </div>
+      <AcoesFlutuantesBanco
+        acoesGerais={acoesGerais}
+        acoesSelecionadas={acoesSelecionadas}
+        quantidade={selecionadas.length}
+        bloqueado={carregando || processandoLote}
+        suspenso={
+          modalCompartilhar ||
+          modalImportarBanco ||
+          modalEnviarParaAvaliacao
+        }
+      />
     </div>
   );
 }
