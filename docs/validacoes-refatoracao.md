@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 102 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração de consultas e gravações para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os quatro cenários do hook de dados acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 102 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração de consultas e gravações para serviço e o hook de dados com proteção contra respostas antigas estão presentes no código. A próxima alteração proposta move as atualizações de dados de configurações, edição e criação de questão para o hook; seus comportamentos já estão cobertos por S01 a S04 e H03, sem acrescentar cenários redundantes.
 
 ## ModalCompartilhar
 
@@ -150,8 +150,8 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 | ID | Comportamento esperado |
 | --- | --- |
-| S01 | salvarConfiguracoesDaAvaliacao atualiza apenas a avaliação indicada e propaga rejeições. O callback da página atualiza avaliação e filtro local somente após sucesso; em falha, o modal mantém rascunho, mensagem e possibilidade de tentar novamente conforme C07 e C08. |
-| S02 | criarQuestaoNoBanco cria exatamente um documento e retorna seus dados com o ID real. A página mantém a verificação de usuário, a inclusão conforme o filtro e o fechamento do formulário somente após sucesso. Preservar F01 a F03 e F11. |
+| S01 | salvarConfiguracoesDaAvaliacao atualiza apenas a avaliação indicada e propaga rejeições. Com a próxima proposta aplicada, o comando do hook atualiza avaliação e filtro local somente após sucesso; em falha, o modal mantém rascunho, mensagem e possibilidade de tentar novamente conforme C07 e C08. |
+| S02 | criarQuestaoNoBanco cria exatamente um documento e retorna seus dados com o ID real. Com a próxima proposta aplicada, o hook mantém a verificação de usuário e a inclusão conforme o filtro, e a página fecha o formulário somente após sucesso. Preservar F01 a F03 e F11. |
 | S03 | atualizarConteudoQuestao aplica formatarConteudoQuestao, grava apenas os campos retornados no documento indicado e devolve esse conteúdo somente após confirmação. Preservar metadados e questões não editadas conforme F04 e atualizar a apresentação local após sucesso. |
 | S04 | Rejeições das gravações são propagadas ao formulário ou modal, sem atualizar antecipadamente a lista nem encerrar a edição. O serviço não apresenta alertas, confirmações nem altera estado React; os fluxos de cópia, exclusão e Dashboard permanecem com suas validações anteriores. |
 
@@ -177,7 +177,7 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | --- | --- |
 | H01 | useBancoQuestoes concentra as listas de avaliações e questões, o filtro atual, o carregamento e seu erro. A página consome uma única instância do hook, sem duplicar os estados e o efeito removidos. Preservar A01 a A05 e L01 a L07. |
 | H02 | O comando carregarQuestoes da página mantém o bloqueio durante exclusão de avaliação e limpa busca, edição, seleção e formulário antes de delegar ao comando do hook. O alias carregarQuestoesDoFiltro impede recursão acidental. |
-| H03 | As gravações que continuam na página atualizam os estados fornecidos pelo hook após sucesso. Preservar criação, edição, exclusão, compartilhamento, importação e envio conforme critérios anteriores, incluindo ordenação, seleção e erros. |
+| H03 | Com a próxima proposta aplicada, os comandos de configurações, edição e criação de questão atualizam os dados dentro do hook após sucesso; a página continua fechando os formulários. Exclusões e cópias ainda atualizam os estados fornecidos pelo hook a partir da página. Preservar os comportamentos anteriores, incluindo ordenação, seleção e propagação de erros. |
 | H04 | A exclusão individual inclui setQuestoes nas dependências do useCallback, mantendo a referência estável do setter React e dos callbacks quando suas dependências não mudam. A extração do hook não deve ser apresentada como isolamento de renderizações; preservar Q06 e as demais validações de renderização. |
 
 ## Orientações para implementar os testes

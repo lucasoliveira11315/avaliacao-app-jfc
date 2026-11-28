@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     buscarAvaliacoes,
-    buscarQuestoesDoBanco
+    buscarQuestoesDoBanco,
+    salvarConfiguracoesDaAvaliacao,
+    atualizarConteudoQuestao,
+    criarQuestaoNoBanco
 } from '../services/bancoQuestoesService';
 
 export default function useBancoQuestoes(professorId) {
@@ -83,6 +86,57 @@ export default function useBancoQuestoes(professorId) {
         }
     }, [professorId]);
 
+    const salvarConfiguracoesAvaliacao = useCallback(async (
+        avaliacaoId,
+        dadosAtualizados
+    ) => {
+        await salvarConfiguracoesDaAvaliacao(avaliacaoId, dadosAtualizados);
+
+        setAvaliacaoes((atuais) =>
+            atuais.map((avaliacao) =>
+                avaliacao.id === avaliacaoId
+                    ? { ...avaliacao, ...dadosAtualizados }
+                    : avaliacao
+            )
+        );
+
+        setFiltroAtual((atual) =>
+            atual?.tipo === 'avaliacao' && atual.id === avaliacaoId
+                ? { ...atual, ...dadosAtualizados }
+                : atual
+        );
+    }, []);
+
+    const salvarEdicaoQuestao = useCallback(async (questaoId, dados) => {
+        const conteudo = await atualizarConteudoQuestao(questaoId, dados);
+
+        setQuestoes((atuais) =>
+            atuais.map((questao) =>
+                questao.id === questaoId
+                    ? { ...questao, ...conteudo }
+                    : questao
+            )
+        );
+    }, []);
+
+    const criarQuestao = useCallback(async (dados) => {
+        if (!professorId) {
+            throw new Error('Usuário não autenticado.');
+        }
+
+        const questaoSalva = await criarQuestaoNoBanco(dados);
+
+        const pertenceAoFiltro =
+            filtroAtual?.tipo === 'todas' ||
+            (filtroAtual?.tipo === 'avaliacao' &&
+                filtroAtual.id === questaoSalva.avaliacaoId) ||
+            (filtroAtual?.tipo === 'avulsas' && !questaoSalva.avaliacaoId);
+
+        if (pertenceAoFiltro) {
+            setQuestoes((atuais) => [questaoSalva, ...atuais]);
+        }
+    }, [professorId, filtroAtual]);
+
     return {
         avaliacoes,
         setAvaliacaoes,
@@ -92,6 +146,9 @@ export default function useBancoQuestoes(professorId) {
         setQuestoes,
         carregando,
         erroCarregamento,
-        carregarQuestoes
+        carregarQuestoes,
+        salvarConfiguracoesAvaliacao,
+        salvarEdicaoQuestao,
+        criarQuestao
     };
 }

@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import {
   buscarQuestoesParaImportacao,
-  salvarConfiguracoesDaAvaliacao,
-  criarQuestaoNoBanco,
-  atualizarConteudoQuestao,
   excluirQuestaoDoBanco,
   excluirQuestoesDoBanco,
   excluirAvaliacaoDoBanco,
@@ -34,7 +31,10 @@ function BancoQuestoes() {
     setQuestoes,
     carregando,
     erroCarregamento,
-    carregarQuestoes: carregarQuestoesDoFiltro
+    carregarQuestoes: carregarQuestoesDoFiltro,
+    salvarConfiguracoesAvaliacao,
+    salvarEdicaoQuestao,
+    criarQuestao
   } = useBancoQuestoes(professorId);
 
   const [termoBusca, setTermoBusca] = useState('');
@@ -78,27 +78,6 @@ function BancoQuestoes() {
     if (filtroAtual?.tipo === 'avaliacao') {
       setModalCompartilhar(true);
     }
-  };
-
-  const salvarConfiguracoesAvaliacao = async (
-    avaliacaoId,
-    dadosAtualizados
-  ) => {
-    await salvarConfiguracoesDaAvaliacao(avaliacaoId, dadosAtualizados);
-
-    setAvaliacaoes((atuais) =>
-      atuais.map((avaliacao) =>
-        avaliacao.id === avaliacaoId
-          ? { ...avaliacao, ...dadosAtualizados }
-          : avaliacao
-      )
-    );
-
-    setFiltroAtual((atual) =>
-      atual?.tipo === 'avaliacao' && atual.id === avaliacaoId
-        ? { ...atual, ...dadosAtualizados }
-        : atual
-    );
   };
 
   const excluirAvaliacaoAtual = async () => {
@@ -183,35 +162,12 @@ function BancoQuestoes() {
   }, []);
 
   const salvarEdicao = async (questaoId, dados) => {
-    const conteudo = await atualizarConteudoQuestao(questaoId, dados);
-    setQuestoes((atuais) =>
-      atuais.map((questao) =>
-        questao.id === questaoId
-          ? { ...questao, ...conteudo }
-          : questao
-      )
-    );
-
+    await salvarEdicaoQuestao(questaoId, dados);
     setEditandoId(null);
   };
 
   const salvarNovaQuestao = async (dados) => {
-    if (!professorId) {
-      throw new Error('Usuário não autenticado.');
-    }
-
-    const questaoSalva = await criarQuestaoNoBanco(dados);
-
-    const pertenceAoFiltro =
-      filtroAtual?.tipo === 'todas' ||
-      (filtroAtual?.tipo === 'avaliacao' &&
-        filtroAtual.id === questaoSalva.avaliacaoId) ||
-      (filtroAtual?.tipo === 'avulsas' && !questaoSalva.avaliacaoId);
-
-    if (pertenceAoFiltro) {
-      setQuestoes((atuais) => [questaoSalva, ...atuais]);
-    }
-
+    await criarQuestao(dados);
     setExibindoFormNova(false);
   };
   const alternarSelecao = useCallback((idQuestao) => {
