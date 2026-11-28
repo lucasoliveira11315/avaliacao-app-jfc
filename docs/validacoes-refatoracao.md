@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 102 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração de consultas e gravações para serviço e o hook de dados com carregamento, gravações simples e exclusões estão presentes no código. A próxima alteração proposta move a consulta de importação, as cópias e a criação de avaliações para o hook, retirando os setters de sua interface pública; os comportamentos já estão cobertos por I01 a I10, E01 a E10, N01 a N09, T01 a T03 e H01 a H04, sem acrescentar cenários redundantes.
+Situação da automação: todos os 108 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração de consultas e gravações para serviço e hook estão presentes no código. O hook oferece dados e comandos sem expor setters. Os seis cenários da barra lateral acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -180,13 +180,24 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | H03 | Os comandos do hook atualizam dados após sucesso; removerQuestao e removerQuestoes atualizam a lista e removerAvaliacao remove a avaliação e limpa filtro e questões. Com a proposta de cópias aplicada, importarQuestoes acrescenta as cópias à lista, enviarQuestoesParaAvaliacao preserva a lista exibida e criarAvaliacao acrescenta a avaliação ordenada. A página conserva confirmações, bloqueios, seleção, edição e fechamento dos formulários. Preservar os comportamentos anteriores e a propagação de erros. |
 | H04 | A exclusão individual da página inclui removerQuestao nas dependências do useCallback; removerQuestao usa useCallback no hook e permanece estável quando suas dependências não mudam. Com a proposta de cópias aplicada, buscarQuestoesParaImportar permanece estável enquanto professorId não muda e o alias importarQuestoes: confirmarImportacaoDoBanco mantém o contrato do modal. A extração do hook não deve ser apresentada como isolamento de renderizações; preservar Q06 e as demais validações de renderização. |
 
+## BarraLateralBanco
+
+| ID | Comportamento esperado |
+| --- | --- |
+| B01 | Exibir os filtros globais Todas e Avulsas e as avaliações recebidas, preservando sua ordem. Selecionar um filtro global envia seu tipo; selecionar uma avaliação envia o tipo avaliacao e o objeto correspondente para o comando da página. |
+| B02 | Destacar o filtro atual. Avaliações exigem tipo avaliacao e ID correspondente, evitando destaque incorreto quando um ID coincidir com o nome de um filtro global. Preservar operação com nomes longos e uso do teclado. |
+| B03 | Buscar por nome sem distinguir maiúsculas de minúsculas e sem realizar consultas ao Firestore. Alterar a busca não muda o filtro aberto, as questões, a seleção ou a edição. Limpar a busca restaura a lista. |
+| B04 | Exibir mensagem quando não houver avaliações disponíveis ou quando a busca não encontrar avaliações. Atualizações das avaliações recebidas por criação, exclusão e configuração devem aparecer conforme a busca local em vigor, sem remontar a barra lateral ao trocar filtros. |
+| B05 | Durante a exclusão de avaliação, bloquear busca e botões da barra lateral, incluindo uso do teclado, preservando o inert do painel e a guarda no comando da página. Após sucesso ou falha, liberar os controles. |
+| B06 | Digitar na busca local não renderiza novamente BancoQuestoes nem seus cartões. Instrumentar renderizações após a montagem e considerar StrictMode; mudanças de filtro, avaliações e bloqueio podem atualizar o componente legitimamente. |
+
 ## Orientações para implementar os testes
 
 - Executar gravações de integração nos emuladores, usando dados de teste próprios. Manter os serviços reais fora dos testes.
 - Controlar a conclusão das operações assíncronas para verificar bloqueios, rejeições e respostas atrasadas de forma determinística.
 - Conferir a persistência e os documentos de origem, além das mensagens e da interface.
 - Para independência das cópias, alterar uma cópia e verificar que o documento de origem permanece com os dados anteriores.
-- Instrumentar a contagem de renderizações para os cenários C09, I10, E09, F10 e Q06; comparar as alterações locais após a montagem. Considerar as renderizações adicionais de desenvolvimento provocadas pelo StrictMode e as mudanças legítimas de propriedades, estado local e contexto.
+- Instrumentar a contagem de renderizações para os cenários C09, I10, E09, F10, Q06 e B06; comparar as alterações locais após a montagem. Considerar as renderizações adicionais de desenvolvimento provocadas pelo StrictMode e as mudanças legítimas de propriedades, estado local e contexto.
 - Registrar execução, resultado e evidência por cenário; não marcar como aprovado apenas porque o comportamento foi descrito ou o código passou no lint.
 
 ## Contagem inicial da base

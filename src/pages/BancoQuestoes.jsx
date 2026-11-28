@@ -6,6 +6,7 @@ import ModalCompartilhar from '../components/ModalCompartilhar';
 import ModalImportarBanco from '../components/ModalImportarBanco';
 import ModalEnviarParaAvaliacao from '../components/ModalEnviarParaAvaliacao';
 import CardQuestao from '../components/CardQuestao';
+import BarraLateralBanco from '../components/BarraLateralBanco';
 
 function BancoQuestoes() {
   const { usuario } = useOutletContext();
@@ -31,8 +32,6 @@ function BancoQuestoes() {
   } = useBancoQuestoes(professorId);
 
   const [termoBusca, setTermoBusca] = useState('');
-  const [buscaAvaliacao, setBuscaAvaliacao] = useState('');
-
   const [editandoId, setEditandoId] = useState(null);
   const [selecionadas, setSelecionadas] = useState([]);
   const [operacaoEmLote, setOperacaoEmLote] = useState(null);
@@ -273,11 +272,8 @@ function BancoQuestoes() {
 
     setSelecionadas([]);
   };
-
-  const avaliacoesFiltradas = avaliacoes.filter(av => av.nome.toLowerCase().includes(buscaAvaliacao.toLowerCase()));
   const questoesFiltradas = questoes.filter(q => q.enunciado.toLowerCase().includes(termoBusca.toLowerCase()));
   const idsSelecionados = new Set(selecionadas);
-  const estiloBotaoFiltro = (idDoBotao) => ({ width: '100%', textAlign: 'left', padding: '12px', borderRadius: '6px', cursor: 'pointer', border: 'none', marginBottom: '8px', backgroundColor: filtroAtual?.id === idDoBotao ? '#eef2ff' : '#fff', color: filtroAtual?.id === idDoBotao ? '#4f46e5' : '#333', fontWeight: filtroAtual?.id === idDoBotao ? 'bold' : 'normal', borderLeft: filtroAtual?.id === idDoBotao ? '4px solid #4f46e5' : '1px solid #ddd', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' });
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
@@ -342,16 +338,12 @@ function BancoQuestoes() {
         }}
       >
 
-        <div style={{ width: '300px', backgroundColor: '#f9f9f9', padding: '15px', borderRadius: '8px', border: '1px solid #ddd' }}>
-          <h2 style={{ fontSize: '16px', marginTop: 0, color: '#666' }}>Filtros Globais</h2>
-          <button onClick={() => carregarQuestoes('todas')} style={estiloBotaoFiltro('todas')}>🌐 Todas as Questões</button>
-          <button onClick={() => carregarQuestoes('avulsas')} style={estiloBotaoFiltro('avulsas')}>📌 Questões Avulsas</button>
-
-          <hr style={{ margin: '15px 0', border: 'none', borderTop: '1px solid #ccc' }} />
-          <h2 style={{ fontSize: '16px', color: '#666' }}>Por Avaliação</h2>
-          <input type="text" placeholder="🔍 Buscar avaliação..." value={buscaAvaliacao} onChange={(e) => setBuscaAvaliacao(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', marginBottom: '10px', boxSizing: 'border-box' }} />
-          {avaliacoesFiltradas.map((av) => (<button key={av.id} onClick={() => carregarQuestoes('avaliacao', av)} style={estiloBotaoFiltro(av.id)}>{av.nome}</button>))}
-        </div>
+        <BarraLateralBanco
+          avaliacoes={avaliacoes}
+          filtroAtual={filtroAtual}
+          onSelecionar={carregarQuestoes}
+          bloqueada={excluindoAvaliacao}
+        />
 
         <div style={{ flex: 1, backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', minHeight: '500px' }}>
           {!filtroAtual ? (
