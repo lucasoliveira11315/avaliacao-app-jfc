@@ -1,10 +1,4 @@
 import { useCallback, useRef, useState } from 'react';
-import {
-  buscarQuestoesParaImportacao,
-  copiarQuestoesParaAvaliacao,
-  criarAvaliacaoComQuestoes
-} from '../services/bancoQuestoesService';
-
 import useBancoQuestoes from '../hooks/useBancoQuestoes';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import FormularioQuestao from '../components/FormularioQuestao';
@@ -19,10 +13,8 @@ function BancoQuestoes() {
   const professorId = usuario.uid;
   const {
     avaliacoes,
-    setAvaliacaoes,
     filtroAtual,
     questoes,
-    setQuestoes,
     carregando,
     erroCarregamento,
     carregarQuestoes: carregarQuestoesDoFiltro,
@@ -31,7 +23,11 @@ function BancoQuestoes() {
     criarQuestao,
     removerQuestao,
     removerQuestoes,
-    removerAvaliacao
+    removerAvaliacao,
+    buscarQuestoesParaImportar,
+    importarQuestoes: confirmarImportacaoDoBanco,
+    enviarQuestoesParaAvaliacao,
+    criarAvaliacao
   } = useBancoQuestoes(professorId);
 
   const [termoBusca, setTermoBusca] = useState('');
@@ -224,17 +220,7 @@ function BancoQuestoes() {
     setOperacaoEmLote('criacao');
 
     try {
-      const novaAvaliacao = await criarAvaliacaoComQuestoes({
-        professorId,
-        nome,
-        escolhidas
-      });
-
-      setAvaliacaoes((atuais) =>
-        [novaAvaliacao, ...atuais].sort(
-          (a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis()
-        )
-      );
+      await criarAvaliacao(nome, escolhidas);
 
       setSelecionadas((atuais) =>
         atuais.filter((id) => !idsParaCopiar.has(id))
@@ -255,22 +241,6 @@ function BancoQuestoes() {
     if (filtroAtual?.tipo === 'avaliacao') {
       setModalImportarBanco(true);
     }
-  };
-
-  const buscarQuestoesParaImportar = useCallback(
-    (avaliacaoId) =>
-      buscarQuestoesParaImportacao(professorId, avaliacaoId),
-    [professorId]
-  );
-
-  const confirmarImportacaoDoBanco = async (destino, escolhidas) => {
-    const novasSalvas = await copiarQuestoesParaAvaliacao({
-      professorId,
-      destino,
-      escolhidas
-    });
-
-    setQuestoes((atuais) => [...atuais, ...novasSalvas]);
   };
 
   const abrirModalEnviarParaAvaliacao = () => {
@@ -299,11 +269,7 @@ function BancoQuestoes() {
       throw new Error('Selecione questões e uma avaliação de destino válida.');
     }
 
-    await copiarQuestoesParaAvaliacao({
-      professorId,
-      destino,
-      escolhidas
-    });
+    await enviarQuestoesParaAvaliacao(destino, escolhidas);
 
     setSelecionadas([]);
   };

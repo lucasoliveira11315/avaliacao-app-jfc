@@ -7,7 +7,10 @@ import {
     criarQuestaoNoBanco,
     excluirQuestaoDoBanco,
     excluirQuestoesDoBanco,
-    excluirAvaliacaoDoBanco
+    excluirAvaliacaoDoBanco,
+    buscarQuestoesParaImportacao,
+    copiarQuestoesParaAvaliacao,
+    criarAvaliacaoComQuestoes
 } from '../services/bancoQuestoesService';
 
 export default function useBancoQuestoes(professorId) {
@@ -175,13 +178,49 @@ export default function useBancoQuestoes(professorId) {
         setFiltroAtual(null);
         setQuestoes([]);
     }, [professorId]);
+    const buscarQuestoesParaImportar = useCallback(
+        (avaliacaoId) =>
+            buscarQuestoesParaImportacao(professorId, avaliacaoId),
+        [professorId]
+    );
+
+    const enviarQuestoesParaAvaliacao = useCallback(
+        (destino, escolhidas) => copiarQuestoesParaAvaliacao({
+            professorId,
+            destino,
+            escolhidas
+        }),
+        [professorId]
+    );
+
+    const importarQuestoes = useCallback(async (destino, escolhidas) => {
+        const novasSalvas = await enviarQuestoesParaAvaliacao(
+            destino,
+            escolhidas
+        );
+
+        setQuestoes((atuais) => [...atuais, ...novasSalvas]);
+    }, [enviarQuestoesParaAvaliacao]);
+
+    const criarAvaliacao = useCallback(async (nome, escolhidas) => {
+        const novaAvaliacao = await criarAvaliacaoComQuestoes({
+            professorId,
+            nome,
+            escolhidas
+        });
+
+        setAvaliacaoes((atuais) =>
+            [novaAvaliacao, ...atuais].sort(
+                (a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis()
+            )
+        );
+
+        return novaAvaliacao;
+    }, [professorId]);
     return {
         avaliacoes,
-        setAvaliacaoes,
         filtroAtual,
-        setFiltroAtual,
         questoes,
-        setQuestoes,
         carregando,
         erroCarregamento,
         carregarQuestoes,
@@ -190,6 +229,10 @@ export default function useBancoQuestoes(professorId) {
         criarQuestao,
         removerQuestao,
         removerQuestoes,
-        removerAvaliacao
+        removerAvaliacao,
+        buscarQuestoesParaImportar,
+        importarQuestoes,
+        enviarQuestoesParaAvaliacao,
+        criarAvaliacao
     };
 }
