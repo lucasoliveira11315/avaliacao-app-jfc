@@ -1,0 +1,141 @@
+.corpo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.titulo {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fechar {
+  flex-shrink: 0;
+}
+
+.acoes,
+.rodape {
+  min-width: 0;
+}
+
+.origem {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .corpo {
+    padding-bottom: calc(
+      var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .corpo :global(.mantine-Input-input) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 40px;
+    font-size: 1rem;
+  }
+
+    .fechar {
+    --cb-size: 36px;
+    --cb-icon-size: 20px;
+  }
+
+  .corpo .acoes {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .acoes > button {
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding-block: 8px;
+  }
+
+  .acoes :global(.mantine-Button-label) {
+    white-space: normal;
+  }
+
+  .corpo .rodape {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .origem {
+    flex-basis: 100%;
+  }
+}
+
+.janelaImportacao {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cabecalhoImportacao {
+  flex-shrink: 0;
+}
+
+.corpo.corpoImportacao {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.estruturaImportacao {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.rolagemImportacao {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.rodapeImportacao {
+  flex-shrink: 0;
+}
+
+.filtrosImportacao {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.fechar.fecharImportacao {
+  color: var(--mantine-color-red-7);
+  background-color: var(--mantine-color-red-0);
+  border: 1px solid var(--mantine-color-red-2);
+}
+
+.fechar.fecharImportacao:not(:disabled):hover {
+  background-color: var(--mantine-color-red-1);
+}
+
+.fechar.fecharImportacao:focus-visible {
+  outline: 2px solid var(--mantine-color-red-6);
+  outline-offset: 2px;
+}
+
+@media (min-width: $mantine-breakpoint-xs) and (width < $mantine-breakpoint-sm) and (height < 30em) {
+  .corpo.corpoImportacao .rodapeImportacao {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .corpoImportacao .rodapeImportacao .acoes {
+    width: auto;
+  }
+}

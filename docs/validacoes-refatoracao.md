@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 168 cenários abaixo estão pendentes. As etapas 1 a 4 da responsividade estão presentes no código. Após a validação parcial da etapa 4, o usuário solicitou alinhar os controles dos formulários ao campo no celular e retirar o selo visível Correta dos cards. A correção proposta mantém os controles e o campo na mesma linha, usa controles móveis de 36 px e preserva o destaque verde com identificação textual apenas para leitores de tela. A compilação e o lint em memória não representam aplicação da correção nem aprovação visual de seus cenários.
+Situação da automação: todos os 176 cenários abaixo estão pendentes. As etapas 1 a 4 da responsividade e suas correções estão presentes no código, com autorização do usuário para prosseguir. Na etapa 5, importação e envio permanecem em janelas sobrepostas também no celular, compartilhando apenas CSS; o modal de configurações permanece como está. Apenas questões rolam, com filtros no topo e rodapé fora da rolagem. O usuário decidiu manter Cancelar e relatou que o X não ficou vermelho. Foi identificado uso incorreto de classNames.closeButton na orientação anterior; o Mantine instalado usa classNames.close. A correção dessa chave está proposta para importação e envio, sem remover Cancelar. A proposta de ModalResponsivo e de tela cheia para esses modais foi descartada. A compilação e o lint em memória não representam aplicação da proposta nem aprovação visual de seus cenários.
 
 ## ModalCompartilhar
 
@@ -26,10 +26,10 @@ Situação da automação: todos os 168 cenários abaixo estão pendentes. As et
 | I02 | Aplicar busca no enunciado e filtros de todas, avulsas e avaliação de origem; preservar seleções ao trocar os filtros, incluindo itens temporariamente ocultos. |
 | I03 | Identificar como já adicionada uma questão com ID de origem correspondente ou enunciado igual após trim; impedir sua seleção. |
 | I04 | Clicar no cartão ou no checkbox alterna a seleção uma única vez; o checkbox também funciona pelo teclado e o contador acompanha a seleção. |
-| I05 | Cancelar sem copiar; ao reabrir, limpar busca e seleção e restaurar o filtro de todas. |
+| I05 | Fechar a importação por Cancelar, X ou Escape quando permitido, sem copiar; ao reabrir, limpar busca e seleção e restaurar o filtro de todas. O usuário decidiu manter Cancelar. |
 | I06 | Copiar somente as selecionadas, incluindo múltiplas e discursivas; fechar após sucesso e atualizar imediatamente a lista do destino. Preservar originais, criar documentos independentes e registrar questaoOrigemId. |
 | I07 | Se o lote for rejeitado, manter o modal aberto e a seleção preservada, mostrar erro e não persistir parte das cópias. |
-| I08 | Durante a cópia, bloquear busca, filtros, seleção, fechamento e novos envios. |
+| I08 | Durante a cópia, bloquear busca, filtros, seleção, Cancelar e novos envios. X e Escape não permitem fechamento, e o handler de fechamento mantém sua guarda. No código atual, withCloseButton depende de !importando, ocultando o X durante a operação. |
 | I09 | Fechar durante a consulta e abrir outra avaliação não deve misturar os resultados das consultas nem atualizar a instância desmontada. |
 | I10 | Digitar na busca e alterar filtros sem renderizar novamente BancoQuestoes. |
 
@@ -289,7 +289,7 @@ Os critérios RF incorporam a correção para preservar o desktop compacto, apli
 
 ## Responsividade: cards e acabamento do banco
 
-Os critérios RB incorporam a revisão solicitada após a aplicação da quarta etapa: retirar o selo visível Correta e preservar o destaque verde. A aplicação dessa correção e sua validação no navegador continuam pendentes.
+Os critérios RB incorporam a revisão aplicada da quarta etapa: retirar o selo visível Correta e preservar o destaque verde. O usuário relatou melhora e autorizou prosseguir; a automação de cada cenário continua pendente.
 
 | ID | Comportamento esperado |
 | --- | --- |
@@ -301,6 +301,21 @@ Os critérios RB incorporam a revisão solicitada após a aplicação da quarta 
 | RB06 | Conferir imagens, tabelas e fórmulas em enunciados e alternativas nos cards, incluindo a alternativa correta. Preservar RC02 a RC06 e a rolagem local, sem transbordamento causado pelos novos grids. |
 | RB07 | Preservar Q01 a Q10: selecionar uma vez pelo checkbox/rótulo, editar o item correto, excluir com bloqueios e feedback, manter erro e liberar após rejeição. A extração dos estilos não deve alterar callbacks, serviços ou memoização; preservar também os bloqueios em lote e N08. |
 | RB08 | Abrir criação e edição em larguras de 320, 360, 390 e 1280 px, inclusive criação sem pasta selecionada. Redimensionar preserva rascunho e seleção. Conferir o último cartão, a reserva dos acionadores flutuantes e o retorno de Salvar/Cancelar à lista. |
+
+## Responsividade: modais compartilhados
+
+Os critérios RM descrevem a quinta etapa, limitada aos modais de importação e envio, sem tela cheia ou componente intermediário. Os filtros estão no topo e somente questões rolam. Cancelar foi mantido por decisão do usuário. A correção do X vermelho troca classNames.closeButton por classNames.close na importação; a mesma chave deve ser corrigida no envio para aplicar seu estilo de tamanho. A aplicação dessa correção e a validação no navegador continuam pendentes.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RM01 | Importação e envio permanecem centralizados em janelas sobrepostas no celular, preservando margens e fundo escurecido visível; não adicionar fullScreen. No desktop, conservar size xl na importação e o tamanho padrão no envio. O modal de configurações permanece sem mudanças. Conferir também a abertura inicial já com o viewport móvel. |
+| RM02 | Redimensionar e girar o aparelho preservam busca, origem, seleção e destino. A adaptação usa CSS, sem remontar os formulários nem repetir a consulta de importação. |
+| RM03 | Na importação, manter contador, Cancelar e Copiar para avaliação no rodapé. No envio, manter Cancelar e Confirmar cópia. Abaixo de 48em, ações usam largura disponível e altura mínima de 40 px; no desktop, preservar botões compactos. Rótulos longos podem quebrar dentro do botão no celular. Na importação entre 36em e 48em de largura e abaixo de 30em de altura, contador e grupo de ações compartilham uma linha quando couberem. Revalidar a área disponível para as questões em paisagem após manter os dois botões. |
+| RM04 | Títulos e nomes de origem extensos quebram sem deslocar o fechamento. Busca e selects ficam contidos; abaixo de 48em usam fonte de 1rem e altura mínima de 40 px. O usuário solicitou reduzir o botão de fechar no celular: a proposta revisada usa --cb-size 36px e --cb-icon-size 20px na classe fechar compartilhada por importação e envio, preservando tamanhos desktop. Aplicar os estilos de fechamento pela chave classNames.close, conforme o Mantine instalado. Somente na importação, destacar o X com ícone vermelho, fundo e borda em tons de vermelho, foco visível e nome acessível Fechar importação; manter a ação como fechamento sem gravação. Respeitar área segura inferior no corpo desses dois modais. |
+| RM05 | Na importação, manter uma única região de rolagem vertical somente para questões, carregamento e lista vazia. Título, busca, filtro, mensagem de erro e rodapé ficam fora dela. Organizar busca e origem em uma coluna abaixo de 36em e em duas a partir desse limite, sem encolher os filtros. Usar o limite de altura do próprio Modal com layout flex e min-height 0 nos ancestrais da região rolável; conteúdo externo e corpo do modal não devem criar uma segunda rolagem. Contador, Cancelar e Copiar ficam alcançáveis, sem encobrir itens. A região usa scrollbar-gutter stable e os enunciados comuns quebram na largura disponível sem cortes ou expansão horizontal. Conferir 320x568, 390x844, paisagem 667x375, janela desktop baixa, muitos resultados, mensagens de erro e teclado virtual no aparelho; documentar limitações de viewport do navegador se presentes. |
+| RM06 | Preservar I01 a I10 e E01 a E10, especialmente bloqueios de campos e fechamento durante gravações, rejeições com destino/seleção preservados e ausência de cópias parciais. O CSS não altera handlers nem serviços e não é aplicado ao modal de configurações, cujos critérios C01 a C09 continuam válidos. |
+| RM07 | Conferir foco inicial, navegação por Tab, fechamento por Escape quando permitido e retorno de foco ao fechar, inclusive ao abrir pelo menu flutuante. A região Questões disponíveis para importar tem nome acessível e recebe foco para rolagem nativa por teclado; dar foco aos checkboxes deve trazê-los à área visível. Busca e select permanecem no topo ao rolar questões. Checkbox/rótulo/cartão continuam alternando uma única vez. |
+| RM08 | Conferir carregamento, lista vazia, erro, muitos resultados e nomes de origem longos. No móvel, a origem pode ocupar linha própria. Enunciados com HTML, imagens, tabelas e fórmulas mantêm os estilos compartilhados e a seleção não se perde ao filtrar. |
 
 ## Orientações para implementar os testes
 

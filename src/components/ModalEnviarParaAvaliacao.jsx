@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Alert, Button, Group, Modal, NativeSelect, Stack, Text
 } from '@mantine/core';
+import classes from './ModaisBanco.module.css';
 
 export default function ModalEnviarParaAvaliacao({
   avaliacoesDestino,
@@ -57,6 +58,12 @@ export default function ModalEnviarParaAvaliacao({
       withCloseButton={!enviando}
       closeOnEscape={!enviando}
       closeOnClickOutside={false}
+      classNames={{
+        body: classes.corpo,
+        title: classes.titulo,
+        close: classes.fechar
+      }}
+      closeButtonProps={{ 'aria-label': 'Fechar janela' }}
     >
       <form onSubmit={enviar}>
         <fieldset
@@ -88,7 +95,7 @@ export default function ModalEnviarParaAvaliacao({
               </Alert>
             )}
 
-            <Group justify="flex-end">
+            <Group justify="flex-end" className={classes.acoes}>
               <Button
                 type="button"
                 variant="default"

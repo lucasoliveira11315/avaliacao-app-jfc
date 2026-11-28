@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   Alert, Badge, Button, Checkbox, Group, Modal, NativeSelect,
-  Paper, ScrollArea, Stack, Text, TextInput
+  Paper, SimpleGrid, Stack, Text, TextInput
 } from '@mantine/core';
+import classes from './ModaisBanco.module.css';
 
 export default function ModalImportarBanco({
   avaliacao,
@@ -117,114 +118,142 @@ export default function ModalImportarBanco({
       withCloseButton={!importando}
       closeOnEscape={!importando}
       closeOnClickOutside={false}
+      classNames={{
+        content: classes.janelaImportacao,
+        header: classes.cabecalhoImportacao,
+        body: `${classes.corpo} ${classes.corpoImportacao}`,
+        title: classes.titulo,
+        close: `${classes.fechar} ${classes.fecharImportacao}`
+      }}
+      closeButtonProps={{
+        'aria-label': 'Fechar importação',
+        title: 'Fechar sem importar',
+        disabled: importando
+      }}
     >
-      <Stack gap="md">
-        <TextInput
-          label="Buscar no enunciado"
-          placeholder="Digite uma palavra..."
-          value={busca}
-          onChange={(evento) => setBusca(evento.currentTarget.value)}
-          disabled={carregando || importando}
-        />
+      <Stack gap="md" className={classes.estruturaImportacao}>
+        <SimpleGrid
+          cols={{ base: 1, xs: 2 }}
+          spacing="xs"
+          className={classes.filtrosImportacao}
+        >
+          <TextInput
+            label="Buscar no enunciado"
+            placeholder="Digite uma palavra..."
+            value={busca}
+            onChange={(evento) => setBusca(evento.currentTarget.value)}
+            disabled={carregando || importando}
+          />
 
-        <NativeSelect
-          label="Origem das questões"
-          value={filtroOrigem}
-          onChange={(evento) => setFiltroOrigem(evento.currentTarget.value)}
-          disabled={carregando || importando}
-          data={[
-            { value: 'todas', label: 'Todas do banco' },
-            { value: 'avulsas', label: 'Apenas avulsas' },
-            ...avaliacoes
-              .filter((av) => av.id !== avaliacao.id)
-              .map((av) => ({ value: av.id, label: av.nome }))
-          ]}
-        />
-
+          <NativeSelect
+            label="Origem das questões"
+            value={filtroOrigem}
+            onChange={(evento) => setFiltroOrigem(evento.currentTarget.value)}
+            disabled={carregando || importando}
+            data={[
+              { value: 'todas', label: 'Todas do banco' },
+              { value: 'avulsas', label: 'Apenas avulsas' },
+              ...avaliacoes
+                .filter((av) => av.id !== avaliacao.id)
+                .map((av) => ({ value: av.id, label: av.nome }))
+            ]}
+          />
+        </SimpleGrid>
         {erro && (
           <Alert color="red" role="alert">
             {erro}
           </Alert>
         )}
 
-        <ScrollArea.Autosize mah="50vh" type="auto">
-          {carregando ? (
-            <Text ta="center" role="status">
-              Carregando questões do banco...
-            </Text>
-          ) : questoesFiltradas.length === 0 ? (
-            <Text ta="center" c="dimmed">
-              Nenhuma questão encontrada com este filtro.
-            </Text>
-          ) : (
-            <Stack gap="sm">
-              {questoesFiltradas.map((q, indice) => {
-                const jaAdicionada = jaEstaNaAvaliacao(q);
-                const selecionada = idsSelecionados.has(q.id);
-                const bloqueada = jaAdicionada || importando;
 
-                return (
-                  <Paper
-                    key={q.id}
-                    withBorder
-                    p="md"
-                    radius="md"
-                    bg={selecionada ? 'indigo.0' : undefined}
-                    style={{
-                      cursor: bloqueada ? 'default' : 'pointer',
-                      opacity: jaAdicionada ? 0.65 : 1
-                    }}
-                    onClick={() => {
-                      if (!bloqueada) alternarSelecao(q.id);
-                    }}
-                  >
-                    <Group gap="sm" mb="sm">
-                      <Checkbox
-                        aria-label={`Selecionar questão ${indice + 1}`}
-                        checked={selecionada}
-                        disabled={bloqueada}
-                        onClick={(evento) => evento.stopPropagation()}
-                        onChange={() => alternarSelecao(q.id)}
-                      />
+        <div
+          className={classes.rolagemImportacao}
+          role="region"
+          aria-label="Questões disponíveis para importar"
+          tabIndex={0}
+        >
+          <Stack gap="sm">
+            {carregando ? (
+              <Text ta="center" role="status">
+                Carregando questões do banco...
+              </Text>
+            ) : questoesFiltradas.length === 0 ? (
+              <Text ta="center" c="dimmed">
+                Nenhuma questão encontrada com este filtro.
+              </Text>
+            ) : (
+              <Stack gap="sm">
+                {questoesFiltradas.map((q, indice) => {
+                  const jaAdicionada = jaEstaNaAvaliacao(q);
+                  const selecionada = idsSelecionados.has(q.id);
+                  const bloqueada = jaAdicionada || importando;
 
-                      <Badge
-                        color={q.tipo === 'discursiva' ? 'yellow' : 'indigo'}
-                      >
-                        {q.tipo === 'discursiva'
-                          ? 'Discursiva'
-                          : 'Múltipla escolha'}
-                      </Badge>
-
-                      <Text size="xs" c="dimmed">
-                        {q.avaliacaoNome || 'Avulsa'}
-                      </Text>
-
-                      {jaAdicionada && (
-                        <Text size="xs" c="green">
-                          Já está nesta avaliação
-                        </Text>
-                      )}
-                    </Group>
-
-                    <div
-                      className="quill-content"
-                      dangerouslySetInnerHTML={{
-                        __html: q.enunciado || ''
+                  return (
+                    <Paper
+                      key={q.id}
+                      withBorder
+                      p="md"
+                      radius="md"
+                      bg={selecionada ? 'indigo.0' : undefined}
+                      style={{
+                        cursor: bloqueada ? 'default' : 'pointer',
+                        opacity: jaAdicionada ? 0.65 : 1
                       }}
-                    />
-                  </Paper>
-                );
-              })}
-            </Stack>
-          )}
-        </ScrollArea.Autosize>
+                      onClick={() => {
+                        if (!bloqueada) alternarSelecao(q.id);
+                      }}
+                    >
+                      <Group gap="sm" mb="sm">
+                        <Checkbox
+                          aria-label={`Selecionar questão ${indice + 1}`}
+                          checked={selecionada}
+                          disabled={bloqueada}
+                          onClick={(evento) => evento.stopPropagation()}
+                          onChange={() => alternarSelecao(q.id)}
+                        />
 
-        <Group justify="space-between">
+                        <Badge
+                          color={q.tipo === 'discursiva' ? 'yellow' : 'indigo'}
+                        >
+                          {q.tipo === 'discursiva'
+                            ? 'Discursiva'
+                            : 'Múltipla escolha'}
+                        </Badge>
+
+                        <Text size="xs" c="dimmed" className={classes.origem}>
+                          {q.avaliacaoNome || 'Avulsa'}
+                        </Text>
+
+                        {jaAdicionada && (
+                          <Text size="xs" c="green">
+                            Já está nesta avaliação
+                          </Text>
+                        )}
+                      </Group>
+
+                      <div
+                        className="quill-content"
+                        dangerouslySetInnerHTML={{
+                          __html: q.enunciado || ''
+                        }}
+                      />
+                    </Paper>
+                  );
+                })}
+              </Stack>
+            )}
+          </Stack>
+        </div>
+
+        <Group
+          justify="space-between"
+          className={`${classes.rodape} ${classes.rodapeImportacao}`}
+        >
           <Text size="sm" role="status">
             {selecionadas.length} questão(ões) selecionada(s)
           </Text>
 
-          <Group>
+          <Group className={classes.acoes}>
             <Button
               variant="default"
               onClick={fechar}
@@ -242,7 +271,7 @@ export default function ModalImportarBanco({
             </Button>
           </Group>
         </Group>
-      </Stack>
-    </Modal>
+      </Stack >
+    </Modal >
   );
 }
