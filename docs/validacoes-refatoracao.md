@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 123 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão e das três barras, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração de consultas e gravações para serviço e hook estão presentes no código. O hook oferece dados e comandos sem expor setters. Os cinco cenários de padronização de datas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário; nesta etapa, as substituições se limitam ao serviço e ao hook do Banco de Questões.
+Situação da automação: todos os 129 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão e das três barras, o consumo do contexto da rota e a separação entre serviço, hook e página estão presentes no código. Os critérios R01 a R05 descrevem a padronização de datas proposta anteriormente. A próxima alteração proposta ajusta a interface para uma coluna e pastas em Drawer nas telas menores e substitui as barras de botões por ações principais e menus; os critérios das barras foram atualizados e foram acrescentados seis cenários responsivos.
 
 ## ModalCompartilhar
 
@@ -195,21 +195,21 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 | ID | Comportamento esperado |
 | --- | --- |
-| K01 | Exibir o título do filtro recebido. Em Todas e Avulsas, exibir apenas Nova Questão Manual; em uma avaliação, exibir também Configurações/Link, Resultados, Importar do Banco e Excluir Avaliação. |
-| K02 | Cada botão chama seu callback uma vez. A página mantém a navegação para os resultados do ID correto, a abertura dos modais e a limpeza de editandoId ao abrir nova questão. |
-| K03 | Nova Questão Manual fica desabilitado enquanto seu formulário estiver aberto. Excluir Avaliação fica desabilitado durante qualquer operação em lote e mostra texto e indicador de processamento durante a exclusão da avaliação; preservar o inert externo durante essa exclusão. |
+| K01 | Com a proposta responsiva aplicada, exibir o título do filtro e Nova questão; em uma avaliação, exibir também Mais com Resultados, Importar questões, Configurações e link e Excluir avaliação separado e em vermelho. |
+| K02 | Cada ação chama seu callback uma vez. A página mantém a navegação para os resultados do ID correto, a abertura dos modais e a limpeza de editandoId ao abrir nova questão. |
+| K03 | Nova questão fica desabilitado enquanto seu formulário estiver aberto. Com a proposta responsiva aplicada, Mais fica desabilitado durante qualquer operação em lote e mostra indicador durante exclusão da avaliação; preservar o status externo e o inert do painel durante essa exclusão. |
 | K04 | Preservar as confirmações e recusas da exclusão de avaliação, incluindo formulário aberto e opção de manter questões como avulsas. O componente não realiza consultas, gravações, confirmações ou navegação diretamente. |
-| K05 | Em espaço reduzido, os botões quebram linha e continuam acessíveis pelo teclado; títulos longos não devem sobrepor os controles. A extração não altera a barra de ações das selecionadas, os formulários, a busca por enunciado ou os critérios anteriores de seleção e operações em lote. |
+| K05 | Com a proposta responsiva aplicada, Nova questão e Mais permanecem em uma linha nas larguras de validação; títulos longos podem quebrar linha sem sobrepor controles. Menu funciona por teclado, fecha por Escape e devolve o foco ao acionador. Preservar formulários, busca e critérios anteriores de seleção e operações em lote. |
 
 ## BarraAcoesSelecionadas
 
 | ID | Comportamento esperado |
 | --- | --- |
-| V01 | Sem selecionadas, não exibir a barra. Com seleção, exibir a quantidade recebida com singular ou plural correto e os comandos de envio, criação de avaliação e exclusão. Contar também selecionadas ocultas pela busca. |
-| V02 | Cada botão aciona o callback correto, mantendo na página a validação de destino, a solicitação de nome e as confirmações de exclusão. O componente não mantém outra cópia da seleção nem grava documentos diretamente. |
-| V03 | Durante qualquer operação em lote, os três botões ficam desabilitados. Durante criação ou exclusão das selecionadas, o botão correspondente mostra texto e indicador de processamento; preservar o bloqueio por ref da página contra chamadas repetidas. |
+| V01 | Sem selecionadas, não exibir a barra. Com a proposta responsiva aplicada, exibir quantidade com singular ou plural e menu Ações com envio, criação de avaliação e exclusão. Contar também selecionadas ocultas pela busca. |
+| V02 | Cada ação chama o callback correto, mantendo na página a validação de destino, a solicitação de nome e as confirmações de exclusão. O componente não mantém outra cópia da seleção nem grava documentos diretamente. |
+| V03 | Com a proposta responsiva aplicada, durante qualquer operação em lote o acionador e os itens do menu ficam desabilitados. Durante criação ou exclusão das selecionadas, o acionador mostra texto e indicador de processamento; preservar o bloqueio por ref da página contra chamadas repetidas. |
 | V04 | Preservar N08: durante a criação, a lista continua permitindo selecionar outras questões e o contador acompanha a seleção atual; a conclusão limpa apenas os IDs capturados no início. Durante exclusão das selecionadas, preservar o inert da lista e os critérios D01 a D08. |
-| V05 | Ao excluir ou enviar a última selecionada com sucesso, ocultar a barra; cancelar ou falhar preserva a seleção conforme os critérios anteriores. Os botões quebram linha em espaço reduzido e continuam acessíveis pelo teclado quando habilitados. |
+| V05 | Ao excluir ou enviar a última selecionada com sucesso, ocultar a barra; cancelar ou falhar preserva a seleção conforme os critérios anteriores. Com a proposta responsiva aplicada, o contador e o acionador ficam lado a lado nas larguras de validação, e menu e ações continuam acessíveis pelo teclado quando habilitados. |
 
 ## Datas e ordenação do Banco de Questões
 
@@ -220,6 +220,17 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | R03 | compararPorDataCriacaoCrescente ordena questões da mais antiga para a mais recente; compararPorDataCriacaoDecrescente ordena avaliações e lista de importação da mais recente para a mais antiga. Datas com fallback 0 se posicionam como o instante de referência 1970-01-01T00:00:00Z, e não necessariamente no final. |
 | R04 | A ordenação local após criar avaliação usa o mesmo comparador do carregamento inicial. Abrir ou recarregar avaliações e questões com formatos suportados misturados ou datas ausentes não falha por chamar toMillis em um valor sem esse método. Datas iguais mantêm sua ordem relativa na lista de entrada. |
 | R05 | O utilitário não altera dataCriacao nem outros campos dos objetos comparados. Preservar cópias, ordem das questões escolhidas e criação atômica conforme N02 a N09; o trabalho desta etapa não migra documentos nem modifica as telas de prova e resultados. |
+
+## Layout responsivo e menus
+
+| ID | Comportamento esperado |
+| --- | --- |
+| U01 | A partir de 62em, exibir a navegação lateral e o painel em duas colunas; abaixo desse ponto, exibir o botão Pastas e avaliações e o painel em uma coluna. Conferir larguras de 320, 360, 390, 768, 1024 e 1280 pixels sem rolagem horizontal da página causada pelo layout e barras. Conteúdos largos devem continuar contidos na região da questão. |
+| U02 | O botão de pastas abre Drawer com busca e filtros. Selecionar um filtro fecha o Drawer e carrega a pasta correta. Escape, fechamento e clique fora funcionam; ao fechar, o foco retorna adequadamente. Redimensionar para desktop fecha a sobreposição e libera a rolagem da página. |
+| U03 | A busca da navegação tem um único estado compartilhado entre a apresentação lateral e o Drawer. Fechar, reabrir e redimensionar preserva seu valor. Somente a apresentação visível deve participar da navegação por teclado; não duplicar consultas ao Firestore pela presença das duas apresentações. |
+| U04 | Durante exclusão de avaliação, preservar a guarda da página, o inert do painel, o bloqueio dos filtros e do botão de abertura do Drawer. Menus não devem permitir acionar comandos por fora desses bloqueios. Liberar controles após sucesso ou rejeição. |
+| U05 | Manter navegação para Dashboard pelo botão Voltar, título legível, painel sem largura mínima que force transbordamento e mensagem inicial adequada tanto com barra lateral quanto com Drawer. Validar com nomes de avaliação longos e textos em escala ampliada. |
+| U06 | A alteração não modifica os serviços, o hook, as gravações, as confirmações ou a captura de selecionadas. Preservar especialmente N08, D05 e X01 a X08. A aparência é pendente de validação no navegador; lint, CSS compilado ou existência de ícones não comprovam aprovação visual. |
 
 ## Orientações para implementar os testes
 

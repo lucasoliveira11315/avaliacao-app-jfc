@@ -9,6 +9,9 @@ import CardQuestao from '../components/CardQuestao';
 import BarraLateralBanco from '../components/BarraLateralBanco';
 import BarraAcoesBanco from '../components/BarraAcoesBanco';
 import BarraAcoesSelecionadas from '../components/BarraAcoesSelecionadas';
+import { Button } from '@mantine/core';
+import { IconArrowLeft } from '@tabler/icons-react';
+import classes from './BancoQuestoes.module.css';
 
 function BancoQuestoes() {
   const { usuario } = useOutletContext();
@@ -278,7 +281,7 @@ function BancoQuestoes() {
   const idsSelecionados = new Set(selecionadas);
 
   return (
-    <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
+    <div className={classes.pagina}>
 
       {/* MODAL CONFIGURAÇÃO DA AVALIAÇÃO */}
       {modalCompartilhar && filtroAtual?.tipo === 'avaliacao' && (
@@ -318,26 +321,27 @@ function BancoQuestoes() {
         .quill-content img { max-width: 100%; height: auto; display: block; margin-top: 10px; }
       `}</style>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <h1>📚 Banco de Questões</h1>
-        <button onClick={() => navigate('/dashboard')} disabled={excluindoAvaliacao} style={{ padding: '10px 20px', backgroundColor: '#4f46e5', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-          ⬅ Voltar para o Dashboard
-        </button>
-      </div>
-      <hr style={{ margin: '0 0 20px 0' }} />
+      <header className={classes.cabecalho}>
+        <h1 className={classes.titulo}>Banco de questões</h1>
+
+        <Button
+          variant="subtle"
+          leftSection={<IconArrowLeft size={16} />}
+          disabled={excluindoAvaliacao}
+          onClick={() => navigate('/dashboard')}
+        >
+          Voltar
+        </Button>
+      </header>
       {excluindoAvaliacao && (
         <p role="status">
           Excluindo avaliação e processando as questões vinculadas...
         </p>
       )}
       <div
+        className={classes.layout}
         inert={excluindoAvaliacao}
         aria-busy={excluindoAvaliacao}
-        style={{
-          display: 'flex',
-          gap: '20px',
-          alignItems: 'flex-start'
-        }}
       >
 
         <BarraLateralBanco
@@ -347,9 +351,12 @@ function BancoQuestoes() {
           bloqueada={excluindoAvaliacao}
         />
 
-        <div style={{ flex: 1, backgroundColor: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', minHeight: '500px' }}>
+        <div className={classes.painel}>
           {!filtroAtual ? (
-            <div style={{ textAlign: 'center', color: '#888', marginTop: '100px' }}><h2>Selecione uma pasta ao lado</h2></div>
+            <div className={classes.vazio}>
+              <h2>Escolha uma pasta</h2>
+              <p>Selecione Todas, Avulsas ou uma avaliação para ver as questões.</p>
+            </div>
           ) : carregando ? (
             <p>Carregando questões...</p>
           ) : erroCarregamento ? (
