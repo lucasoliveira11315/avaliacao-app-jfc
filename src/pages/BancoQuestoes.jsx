@@ -2,20 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from '../firebase';
 import {
   collection, query, where, getDocsFromServer,
-  doc, deleteDoc, updateDoc, addDoc, writeBatch, Timestamp
+  doc, deleteDoc, writeBatch, Timestamp
 } from 'firebase/firestore';
 
 import {
   buscarAvaliacoes,
   buscarQuestoesDoBanco,
-  buscarQuestoesParaImportacao
+  buscarQuestoesParaImportacao,
+  salvarConfiguracoesDaAvaliacao,
+  criarQuestaoNoBanco,
+  atualizarConteudoQuestao
 } from '../services/bancoQuestoesService';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import FormularioQuestao from '../components/FormularioQuestao';
-import {
-  formatarConteudoQuestao,
-  formatarQuestaoParaBanco
-} from '../utils/questoes';
+import { formatarQuestaoParaBanco } from '../utils/questoes';
 import ModalCompartilhar from '../components/ModalCompartilhar';
 import ModalImportarBanco from '../components/ModalImportarBanco';
 import ModalEnviarParaAvaliacao from '../components/ModalEnviarParaAvaliacao';
@@ -147,10 +147,7 @@ function BancoQuestoes() {
     avaliacaoId,
     dadosAtualizados
   ) => {
-    await updateDoc(
-      doc(db, 'avaliacoes', avaliacaoId),
-      dadosAtualizados
-    );
+    await salvarConfiguracoesDaAvaliacao(avaliacaoId, dadosAtualizados);
 
     setAvaliacaoes((atuais) =>
       atuais.map((avaliacao) =>
@@ -275,10 +272,7 @@ function BancoQuestoes() {
   }, []);
 
   const salvarEdicao = async (questaoId, dados) => {
-    const conteudo = formatarConteudoQuestao(dados);
-
-    await updateDoc(doc(db, 'questoes', questaoId), conteudo);
-
+    const conteudo = await atualizarConteudoQuestao(questaoId, dados);
     setQuestoes((atuais) =>
       atuais.map((questao) =>
         questao.id === questaoId
@@ -295,8 +289,7 @@ function BancoQuestoes() {
       throw new Error('Usuário não autenticado.');
     }
 
-    const referencia = await addDoc(collection(db, 'questoes'), dados);
-    const questaoSalva = { ...dados, id: referencia.id };
+    const questaoSalva = await criarQuestaoNoBanco(dados);
 
     const pertenceAoFiltro =
       filtroAtual?.tipo === 'todas' ||

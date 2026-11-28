@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 88 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração das consultas para serviço estão presentes no código. Os sete cenários de carregamento de questões acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 92 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração das consultas para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os quatro cenários de gravações simples extraídas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -145,6 +145,15 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | L05 | Uma rejeição da consulta atual encerra o carregamento e apresenta mensagem de erro com orientação para tentar novamente; selecionar a pasta novamente limpa o erro e pode carregar os dados com sucesso. Resultado vazio bem-sucedido não é apresentado como erro. |
 | L06 | A limpeza do efeito na desmontagem ou troca do professor invalida solicitações pendentes anteriores, impedindo que seus resultados, erros e finally atualizem o estado depois dessa limpeza. Não interpretar esse critério como reinicialização completa de todos os estados da página na troca de usuário. |
 | L07 | Preservar limpeza de seleção, busca e edição ao trocar filtros e o bloqueio da troca durante a exclusão de avaliação. Invalidar respostas não cancela consultas já enviadas e não deve ser apresentado como redução de leituras do Firestore. |
+
+## Gravações simples extraídas para serviço
+
+| ID | Comportamento esperado |
+| --- | --- |
+| S01 | salvarConfiguracoesDaAvaliacao atualiza apenas a avaliação indicada e propaga rejeições. O callback da página atualiza avaliação e filtro local somente após sucesso; em falha, o modal mantém rascunho, mensagem e possibilidade de tentar novamente conforme C07 e C08. |
+| S02 | criarQuestaoNoBanco cria exatamente um documento e retorna seus dados com o ID real. A página mantém a verificação de usuário, a inclusão conforme o filtro e o fechamento do formulário somente após sucesso. Preservar F01 a F03 e F11. |
+| S03 | atualizarConteudoQuestao aplica formatarConteudoQuestao, grava apenas os campos retornados no documento indicado e devolve esse conteúdo somente após confirmação. Preservar metadados e questões não editadas conforme F04 e atualizar a apresentação local após sucesso. |
+| S04 | Rejeições das gravações são propagadas ao formulário ou modal, sem atualizar antecipadamente a lista nem encerrar a edição. O serviço não apresenta alertas, confirmações nem altera estado React; os fluxos de cópia, exclusão e Dashboard permanecem com suas validações anteriores. |
 
 ## Orientações para implementar os testes
 

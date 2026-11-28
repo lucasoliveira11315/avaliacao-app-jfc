@@ -1,5 +1,8 @@
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import {
+  addDoc, collection, doc, getDocs, query, updateDoc, where
+} from 'firebase/firestore';
 import { db } from '../firebase';
+import { formatarConteudoQuestao } from '../utils/questoes';
 
 const converterDocumentos = (resultado) =>
   resultado.docs.map((item) => ({
@@ -69,4 +72,28 @@ export async function buscarQuestoesParaImportacao(
   return converterDocumentos(resultado)
     .filter((questao) => questao.avaliacaoId !== avaliacaoId)
     .sort((a, b) => obterTempo(b) - obterTempo(a));
+}
+
+export async function salvarConfiguracoesDaAvaliacao(
+  avaliacaoId,
+  dadosAtualizados
+) {
+  await updateDoc(
+    doc(db, 'avaliacoes', avaliacaoId),
+    dadosAtualizados
+  );
+}
+
+export async function criarQuestaoNoBanco(dados) {
+  const referencia = await addDoc(collection(db, 'questoes'), dados);
+
+  return { ...dados, id: referencia.id };
+}
+
+export async function atualizarConteudoQuestao(questaoId, dados) {
+  const conteudo = formatarConteudoQuestao(dados);
+
+  await updateDoc(doc(db, 'questoes', questaoId), conteudo);
+
+  return conteudo;
 }
