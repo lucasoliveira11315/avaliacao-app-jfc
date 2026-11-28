@@ -4,7 +4,10 @@ import {
     buscarQuestoesDoBanco,
     salvarConfiguracoesDaAvaliacao,
     atualizarConteudoQuestao,
-    criarQuestaoNoBanco
+    criarQuestaoNoBanco,
+    excluirQuestaoDoBanco,
+    excluirQuestoesDoBanco,
+    excluirAvaliacaoDoBanco
 } from '../services/bancoQuestoesService';
 
 export default function useBancoQuestoes(professorId) {
@@ -137,6 +140,41 @@ export default function useBancoQuestoes(professorId) {
         }
     }, [professorId, filtroAtual]);
 
+    const removerQuestao = useCallback(async (questaoId) => {
+        await excluirQuestaoDoBanco(questaoId);
+
+        setQuestoes((atuais) =>
+            atuais.filter((questao) => questao.id !== questaoId)
+        );
+    }, []);
+
+    const removerQuestoes = useCallback(async (idsQuestoes) => {
+        const ids = new Set(idsQuestoes);
+
+        await excluirQuestoesDoBanco(ids);
+
+        setQuestoes((atuais) =>
+            atuais.filter((questao) => !ids.has(questao.id))
+        );
+    }, []);
+
+    const removerAvaliacao = useCallback(async (
+        avaliacaoId,
+        apagarQuestoesJunto
+    ) => {
+        await excluirAvaliacaoDoBanco({
+            professorId,
+            avaliacaoId,
+            apagarQuestoesJunto
+        });
+
+        setAvaliacaoes((atuais) =>
+            atuais.filter((avaliacao) => avaliacao.id !== avaliacaoId)
+        );
+
+        setFiltroAtual(null);
+        setQuestoes([]);
+    }, [professorId]);
     return {
         avaliacoes,
         setAvaliacaoes,
@@ -149,6 +187,9 @@ export default function useBancoQuestoes(professorId) {
         carregarQuestoes,
         salvarConfiguracoesAvaliacao,
         salvarEdicaoQuestao,
-        criarQuestao
+        criarQuestao,
+        removerQuestao,
+        removerQuestoes,
+        removerAvaliacao
     };
 }

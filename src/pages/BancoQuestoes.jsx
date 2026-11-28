@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import {
   buscarQuestoesParaImportacao,
-  excluirQuestaoDoBanco,
-  excluirQuestoesDoBanco,
-  excluirAvaliacaoDoBanco,
   copiarQuestoesParaAvaliacao,
   criarAvaliacaoComQuestoes
 } from '../services/bancoQuestoesService';
@@ -20,13 +17,10 @@ function BancoQuestoes() {
   const { usuario } = useOutletContext();
   const navigate = useNavigate();
   const professorId = usuario.uid;
-
-
   const {
     avaliacoes,
     setAvaliacaoes,
     filtroAtual,
-    setFiltroAtual,
     questoes,
     setQuestoes,
     carregando,
@@ -34,7 +28,10 @@ function BancoQuestoes() {
     carregarQuestoes: carregarQuestoesDoFiltro,
     salvarConfiguracoesAvaliacao,
     salvarEdicaoQuestao,
-    criarQuestao
+    criarQuestao,
+    removerQuestao,
+    removerQuestoes,
+    removerAvaliacao
   } = useBancoQuestoes(professorId);
 
   const [termoBusca, setTermoBusca] = useState('');
@@ -113,18 +110,7 @@ function BancoQuestoes() {
     setOperacaoEmLote('exclusaoAvaliacao');
 
     try {
-      await excluirAvaliacaoDoBanco({
-        professorId,
-        avaliacaoId: avaliacao.id,
-        apagarQuestoesJunto
-      });
-
-      setAvaliacaoes((atuais) =>
-        atuais.filter((item) => item.id !== avaliacao.id)
-      );
-
-      setFiltroAtual(null);
-      setQuestoes([]);
+      await removerAvaliacao(avaliacao.id, apagarQuestoesJunto);
       setSelecionadas([]);
       setEditandoId(null);
       setExibindoFormNova(false);
@@ -145,16 +131,12 @@ function BancoQuestoes() {
   const excluirQuestao = useCallback(async (idQuestao) => {
     if (!window.confirm('Excluir esta questão?')) return;
 
-    await excluirQuestaoDoBanco(idQuestao);
-
-    setQuestoes((atuais) =>
-      atuais.filter((questao) => questao.id !== idQuestao)
-    );
+    await removerQuestao(idQuestao);
 
     setSelecionadas((atuais) =>
       atuais.filter((id) => id !== idQuestao)
     );
-  }, [setQuestoes]);
+  }, [removerQuestao]);
 
   const iniciarEdicao = useCallback((questao) => {
     setExibindoFormNova(false);
@@ -194,11 +176,7 @@ function BancoQuestoes() {
     setOperacaoEmLote('exclusaoSelecionadas');
 
     try {
-      await excluirQuestoesDoBanco(idsParaExcluir);
-
-      setQuestoes((atuais) =>
-        atuais.filter((questao) => !idsParaExcluir.has(questao.id))
-      );
+      await removerQuestoes(idsParaExcluir);
 
       setSelecionadas((atuais) =>
         atuais.filter((id) => !idsParaExcluir.has(id))

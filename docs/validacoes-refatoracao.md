@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 102 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração de consultas e gravações para serviço e o hook de dados com proteção contra respostas antigas estão presentes no código. A próxima alteração proposta move as atualizações de dados de configurações, edição e criação de questão para o hook; seus comportamentos já estão cobertos por S01 a S04 e H03, sem acrescentar cenários redundantes.
+Situação da automação: todos os 102 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração de consultas e gravações para serviço e o hook de dados com carregamento e gravações simples estão presentes no código. A próxima alteração proposta move as atualizações de dados das exclusões para o hook; seus comportamentos já estão cobertos por Q08 a Q10, D01 a D08, X01 a X08, P01 a P03 e H03 a H04, sem acrescentar cenários redundantes.
 
 ## ModalCompartilhar
 
@@ -150,8 +150,8 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 | ID | Comportamento esperado |
 | --- | --- |
-| S01 | salvarConfiguracoesDaAvaliacao atualiza apenas a avaliação indicada e propaga rejeições. Com a próxima proposta aplicada, o comando do hook atualiza avaliação e filtro local somente após sucesso; em falha, o modal mantém rascunho, mensagem e possibilidade de tentar novamente conforme C07 e C08. |
-| S02 | criarQuestaoNoBanco cria exatamente um documento e retorna seus dados com o ID real. Com a próxima proposta aplicada, o hook mantém a verificação de usuário e a inclusão conforme o filtro, e a página fecha o formulário somente após sucesso. Preservar F01 a F03 e F11. |
+| S01 | salvarConfiguracoesDaAvaliacao atualiza apenas a avaliação indicada e propaga rejeições. O comando do hook atualiza avaliação e filtro local somente após sucesso; em falha, o modal mantém rascunho, mensagem e possibilidade de tentar novamente conforme C07 e C08. |
+| S02 | criarQuestaoNoBanco cria exatamente um documento e retorna seus dados com o ID real. O hook mantém a verificação de usuário e a inclusão conforme o filtro, e a página fecha o formulário somente após sucesso. Preservar F01 a F03 e F11. |
 | S03 | atualizarConteudoQuestao aplica formatarConteudoQuestao, grava apenas os campos retornados no documento indicado e devolve esse conteúdo somente após confirmação. Preservar metadados e questões não editadas conforme F04 e atualizar a apresentação local após sucesso. |
 | S04 | Rejeições das gravações são propagadas ao formulário ou modal, sem atualizar antecipadamente a lista nem encerrar a edição. O serviço não apresenta alertas, confirmações nem altera estado React; os fluxos de cópia, exclusão e Dashboard permanecem com suas validações anteriores. |
 
@@ -159,7 +159,7 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 
 | ID | Comportamento esperado |
 | --- | --- |
-| P01 | excluirQuestaoDoBanco remove somente o documento indicado e propaga falhas para o cartão, preservando Q08 a Q10. Confirmação e atualização de questões e seleção continuam na página e acontecem na ordem existente. |
+| P01 | excluirQuestaoDoBanco remove somente o documento indicado e propaga falhas para o cartão, preservando Q08 a Q10. Com a proposta de exclusões no hook aplicada, a confirmação continua na página, o hook atualiza as questões e a página limpa a seleção somente após sucesso. |
 | P02 | excluirQuestoesDoBanco recebe os IDs capturados, elimina repetições e usa um único commit; coleção vazia não inicia gravação. Preservar D01 a D08, incluindo bloqueios, seleção em falha e ausência de exclusões parciais. |
 | P03 | excluirAvaliacaoDoBanco consulta as questões no servidor e conserva a verificação de professor e o lote único para excluir ou desvincular questões junto da avaliação. Propagar rejeições sem alertas no serviço; preservar X01 a X08 e manter confirmações, bloqueios e atualizações locais na página. |
 
@@ -177,8 +177,8 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | --- | --- |
 | H01 | useBancoQuestoes concentra as listas de avaliações e questões, o filtro atual, o carregamento e seu erro. A página consome uma única instância do hook, sem duplicar os estados e o efeito removidos. Preservar A01 a A05 e L01 a L07. |
 | H02 | O comando carregarQuestoes da página mantém o bloqueio durante exclusão de avaliação e limpa busca, edição, seleção e formulário antes de delegar ao comando do hook. O alias carregarQuestoesDoFiltro impede recursão acidental. |
-| H03 | Com a próxima proposta aplicada, os comandos de configurações, edição e criação de questão atualizam os dados dentro do hook após sucesso; a página continua fechando os formulários. Exclusões e cópias ainda atualizam os estados fornecidos pelo hook a partir da página. Preservar os comportamentos anteriores, incluindo ordenação, seleção e propagação de erros. |
-| H04 | A exclusão individual inclui setQuestoes nas dependências do useCallback, mantendo a referência estável do setter React e dos callbacks quando suas dependências não mudam. A extração do hook não deve ser apresentada como isolamento de renderizações; preservar Q06 e as demais validações de renderização. |
+| H03 | Os comandos de configurações, edição e criação de questão atualizam os dados dentro do hook após sucesso; a página continua fechando os formulários. Com a proposta de exclusões no hook aplicada, removerQuestao e removerQuestoes atualizam a lista e removerAvaliacao remove a avaliação e limpa filtro e questões; a página conserva confirmações, bloqueios, seleção e edição. Cópias ainda atualizam dados a partir da página. Preservar os comportamentos anteriores e a propagação de erros. |
+| H04 | Com a proposta de exclusões no hook aplicada, a exclusão individual da página inclui removerQuestao nas dependências do useCallback; removerQuestao usa useCallback no hook e permanece estável quando suas dependências não mudam. A extração do hook não deve ser apresentada como isolamento de renderizações; preservar Q06 e as demais validações de renderização. |
 
 ## Orientações para implementar os testes
 
