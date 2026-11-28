@@ -1,8 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db } from '../firebase';
-import {
-  collection, doc, writeBatch, Timestamp
-} from 'firebase/firestore';
 import {
   buscarAvaliacoes,
   buscarQuestoesDoBanco,
@@ -12,11 +8,12 @@ import {
   atualizarConteudoQuestao,
   excluirQuestaoDoBanco,
   excluirQuestoesDoBanco,
-  excluirAvaliacaoDoBanco
+  excluirAvaliacaoDoBanco,
+  copiarQuestoesParaAvaliacao,
+  criarAvaliacaoComQuestoes
 } from '../services/bancoQuestoesService';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import FormularioQuestao from '../components/FormularioQuestao';
-import { formatarQuestaoParaBanco } from '../utils/questoes';
 import ModalCompartilhar from '../components/ModalCompartilhar';
 import ModalImportarBanco from '../components/ModalImportarBanco';
 import ModalEnviarParaAvaliacao from '../components/ModalEnviarParaAvaliacao';
@@ -326,46 +323,6 @@ function BancoQuestoes() {
       setOperacaoEmLote(null);
     }
   };
-  const adicionarCopiasAoLote = (lote, destino, escolhidas) => {
-    if (!professorId || !destino?.id || !escolhidas.length) {
-      throw new Error('Cópia inválida.');
-    }
-
-    const tempoBase = Date.now();
-
-    return escolhidas.map((questao, indice) => {
-      const referencia = doc(collection(db, 'questoes'));
-
-      const dados = {
-        ...formatarQuestaoParaBanco(questao, {
-          professorId,
-          avaliacaoId: destino.id,
-          avaliacaoNome: destino.nome,
-          origem: 'copia_banco',
-          dataCriacao: new Date(tempoBase + indice * 50)
-        }),
-        questaoOrigemId: questao.id
-      };
-
-      lote.set(referencia, dados);
-
-      return { ...dados, id: referencia.id };
-    });
-  };
-
-  const copiarQuestoesParaAvaliacao = async (destino, escolhidas) => {
-    const lote = writeBatch(db);
-
-    const novasSalvas = adicionarCopiasAoLote(
-      lote,
-      destino,
-      escolhidas
-    );
-
-    await lote.commit();
-
-    return novasSalvas;
-  };
 
   const criarAvaliacaoDasSelecionadas = async () => {
     if (operacaoEmLoteRef.current) return;
@@ -394,25 +351,11 @@ function BancoQuestoes() {
     setOperacaoEmLote('criacao');
 
     try {
-      const referencia = doc(collection(db, 'avaliacoes'));
-
-      const dadosAvaliacao = {
-        nome,
+      const novaAvaliacao = await criarAvaliacaoComQuestoes({
         professorId,
-        dataCriacao: Timestamp.now()
-      };
-
-      const novaAvaliacao = {
-        ...dadosAvaliacao,
-        id: referencia.id
-      };
-
-      const lote = writeBatch(db);
-
-      lote.set(referencia, dadosAvaliacao);
-      adicionarCopiasAoLote(lote, novaAvaliacao, escolhidas);
-
-      await lote.commit();
+        nome,
+        escolhidas
+      });
 
       setAvaliacaoes((atuais) =>
         [novaAvaliacao, ...atuais].sort(
@@ -448,10 +391,11 @@ function BancoQuestoes() {
   );
 
   const confirmarImportacaoDoBanco = async (destino, escolhidas) => {
-    const novasSalvas = await copiarQuestoesParaAvaliacao(
+    const novasSalvas = await copiarQuestoesParaAvaliacao({
+      professorId,
       destino,
       escolhidas
-    );
+    });
 
     setQuestoes((atuais) => [...atuais, ...novasSalvas]);
   };
@@ -482,7 +426,11 @@ function BancoQuestoes() {
       throw new Error('Selecione questões e uma avaliação de destino válida.');
     }
 
-    await copiarQuestoesParaAvaliacao(destino, escolhidas);
+    await copiarQuestoesParaAvaliacao({
+      professorId,
+      destino,
+      escolhidas
+    });
 
     setSelecionadas([]);
   };

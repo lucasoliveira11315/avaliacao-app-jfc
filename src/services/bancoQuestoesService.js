@@ -1,9 +1,12 @@
 import {
   addDoc, collection, deleteDoc, doc, getDocs, getDocsFromServer,
-  query, updateDoc, where, writeBatch
+  query, Timestamp, updateDoc, where, writeBatch
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { formatarConteudoQuestao } from '../utils/questoes';
+import {
+  formatarConteudoQuestao,
+  formatarQuestaoParaBanco
+} from '../utils/questoes';
 
 const converterDocumentos = (resultado) =>
   resultado.docs.map((item) => ({
@@ -31,13 +34,13 @@ export async function buscarQuestoesDoBanco({
 }) {
   const consulta = tipo === 'avaliacao'
     ? query(
-        collection(db, 'questoes'),
-        where('avaliacaoId', '==', avaliacaoId)
-      )
+      collection(db, 'questoes'),
+      where('avaliacaoId', '==', avaliacaoId)
+    )
     : query(
-        collection(db, 'questoes'),
-        where('professorId', '==', professorId)
-      );
+      collection(db, 'questoes'),
+      where('professorId', '==', professorId)
+    );
 
   const resultado = await getDocs(consulta);
   const questoes = converterDocumentos(resultado);
@@ -152,4 +155,89 @@ export async function excluirAvaliacaoDoBanco({
   });
 
   await lote.commit();
+}
+
+function adicionarCopiasAoLote(
+  lote,
+  professorId,
+  destino,
+  escolhidas
+) {
+  if (!professorId || !destino?.id || !escolhidas.length) {
+    throw new Error('Cópia inválida.');
+  }
+
+  const tempoBase = Date.now();
+
+  return escolhidas.map((questao, indice) => {
+    const referencia = doc(collection(db, 'questoes'));
+
+    const dados = {
+      ...formatarQuestaoParaBanco(questao, {
+        professorId,
+        avaliacaoId: destino.id,
+        avaliacaoNome: destino.nome,
+        origem: 'copia_banco',
+        dataCriacao: new Date(tempoBase + indice * 50)
+      }),
+      questaoOrigemId: questao.id
+    };
+
+    lote.set(referencia, dados);
+
+    return { ...dados, id: referencia.id };
+  });
+}
+
+export async function copiarQuestoesParaAvaliacao({
+  professorId,
+  destino,
+  escolhidas
+}) {
+  const lote = writeBatch(db);
+
+  const novasSalvas = adicionarCopiasAoLote(
+    lote,
+    professorId,
+    destino,
+    escolhidas
+  );
+
+  await lote.commit();
+
+  return novasSalvas;
+}
+
+export async function criarAvaliacaoComQuestoes({
+  professorId,
+  nome,
+  escolhidas
+}) {
+  const referencia = doc(collection(db, 'avaliacoes'));
+
+  const dadosAvaliacao = {
+    nome,
+    professorId,
+    dataCriacao: Timestamp.now()
+  };
+
+  const novaAvaliacao = {
+    ...dadosAvaliacao,
+    id: referencia.id
+  };
+
+  const lote = writeBatch(db);
+
+  lote.set(referencia, dadosAvaliacao);
+
+  adicionarCopiasAoLote(
+    lote,
+    professorId,
+    novaAvaliacao,
+    escolhidas
+  );
+
+  await lote.commit();
+
+  return novaAvaliacao;
 }

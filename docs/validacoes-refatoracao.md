@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 95 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração das consultas e das gravações simples para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os três cenários de exclusões extraídas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 98 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração das consultas, gravações simples e exclusões para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os três cenários de cópias e criação extraídas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -162,6 +162,14 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | P01 | excluirQuestaoDoBanco remove somente o documento indicado e propaga falhas para o cartão, preservando Q08 a Q10. Confirmação e atualização de questões e seleção continuam na página e acontecem na ordem existente. |
 | P02 | excluirQuestoesDoBanco recebe os IDs capturados, elimina repetições e usa um único commit; coleção vazia não inicia gravação. Preservar D01 a D08, incluindo bloqueios, seleção em falha e ausência de exclusões parciais. |
 | P03 | excluirAvaliacaoDoBanco consulta as questões no servidor e conserva a verificação de professor e o lote único para excluir ou desvincular questões junto da avaliação. Propagar rejeições sem alertas no serviço; preservar X01 a X08 e manter confirmações, bloqueios e atualizações locais na página. |
+
+## Cópias e criação de avaliação extraídas para serviço
+
+| ID | Comportamento esperado |
+| --- | --- |
+| T01 | copiarQuestoesParaAvaliacao recebe professorId, destino e escolhidas explicitamente, usa o formatador compartilhado e retorna as cópias somente após um único commit. Preservar os fluxos I01 a I10 e E01 a E10, incluindo documentos de origem, IDs novos, ordem, metadados e falhas sem cópias parciais. |
+| T02 | criarAvaliacaoComQuestoes grava a avaliação e suas cópias no mesmo lote e devolve a avaliação com ID real e Timestamp compatível com a ordenação somente após sucesso. Preservar N01 a N09 e o bloqueio compartilhado com exclusões; a montagem de cópias não deve executar um commit separado. |
+| T03 | BancoQuestoes usa o serviço para os acessos persistentes anteriormente diretos e remove as funções locais de montagem/cópia e os imports de db, Firestore e formatarQuestaoParaBanco que ficaram sem uso. Confirmações, erros, lista local e seleção continuam na página; rejeições do serviço não atualizam a interface como sucesso. |
 
 ## Orientações para implementar os testes
 
