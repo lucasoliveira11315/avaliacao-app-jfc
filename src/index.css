@@ -132,7 +132,48 @@ body,
   outline: 1px dashed rgba(79, 70, 229, 0.45) !important;
 }
 
-/* Remove margens verticais de parágrafos dentro da exibição de alternativas */
-.opcao-conteudo p {
+/* Conteúdo compartilhado dos enunciados e alternativas */
+.quill-content {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  color: #333;
+}
+
+.quill-content figure,
+.quill-content .se-component,
+.quill-content .se-image-container {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+.quill-content figure {
+  margin-inline: 0;
+}
+
+.quill-content img {
+  max-width: 100% !important;
+  height: auto !important;
+  object-fit: contain;
+  display: block;
+  margin-top: 10px;
+  border-radius: 4px;
+}
+
+.quill-content .katex {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.quill-content.opcao-conteudo p {
   margin: 0 !important;
+}
+
+@media print {
+  .quill-content {
+    overflow: visible;
+  }
 }

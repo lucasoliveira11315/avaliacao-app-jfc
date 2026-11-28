@@ -362,7 +362,7 @@ function FormularioQuestao({
                           }}
                         >
                           <div
-                            className="opcao-conteudo"
+                            className="quill-content opcao-conteudo"
                             style={{ width: '100%' }}
                             dangerouslySetInnerHTML={{ __html: opcaoTexto }}
                           />

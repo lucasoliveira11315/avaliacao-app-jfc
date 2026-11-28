@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 136 cenários abaixo estão pendentes. A componentização, a separação entre serviço, hook e página, a padronização de datas e o layout com pastas em Drawer estão presentes no código. A próxima alteração proposta restaura botões em linha no desktop e acrescenta dois acionadores flutuantes no celular, compartilhando as definições das ações. Os critérios das barras e dos pontos de quebra foram atualizados, e foram acrescentados sete cenários dos controles flutuantes.
+Situação da automação: todos os 150 cenários abaixo estão pendentes. A componentização, a separação entre serviço, hook e página, a padronização de datas, o Drawer, as ações compartilhadas e os acionadores flutuantes estão presentes no código. A primeira etapa da responsividade centralizou o reset e os espaçamentos. A segunda etapa está proposta: compartilhar estilos de enunciados e alternativas, conter imagens e oferecer rolagem local para conteúdo largo. A compilação e o lint em memória da proposta não representam aplicação das mudanças nem validação visual.
 
 ## ModalCompartilhar
 
@@ -243,6 +243,32 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | Z05 | Desktop e celular usam as mesmas definições de ações, estados de bloqueio e callbacks. Configurações, Resultados, Importar e Excluir avaliação só aparecem com avaliação aberta; exclusões aparecem em vermelho. Fechar sem escolher não grava nem altera seleção. |
 | Z06 | Reservar espaço no fim da página para os dois acionadores e respeitar áreas seguras do aparelho. Em telas baixas, permitir rolagem das ações sem cortar o fechamento. Redimensionar para desktop fecha a sobreposição e oculta os acionadores; conferir teclado virtual e ausência de sobreposição dos controles com os últimos cartões. |
 | Z07 | Durante carregamento ou operação em lote, bloquear acionadores e ações. Ao abrir outros modais da página, suspender os acionadores. Após iniciar criação de avaliação, o menu deve estar fechado e a lista continuar permitindo selecionar outras questões conforme N08. Durante exclusão, manter os bloqueios anteriores. |
+
+## Responsividade: base global
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RG01 | O reset global fica em index.css, com box-sizing border-box, margens zeradas e fallback de altura; Login.css não define reset global nem esconde horizontalmente o aplicativo inteiro. |
+| RG02 | No tamanho de fonte padrão, o banco usa padding de página/painel de 12/12 px abaixo de 576 px, 16/20 px entre 576 e 1199 px e 24/20 px a partir de 1200 px. A largura máxima da página é 75rem. |
+| RG03 | Conferir as transições 575/576, 991/992 e 1199/1200 px. O banco usa uma coluna e Drawer abaixo de 75em, navegação lateral a partir de 75em, acionadores flutuantes abaixo de 62em e ações em linha a partir de 62em. |
+| RG04 | O login continua acessível em retrato e paisagem, incluindo altura reduzida e rolagem até o botão de entrada. |
+| RG05 | Os últimos cartões continuam alcançáveis; preservar a reserva inferior dos acionadores e a área segura. Abrir e fechar Drawer e modais restaura a rolagem. |
+| RG06 | Os estilos globais não alteram seleções, rascunhos, filtros ou operações de persistência. Transbordamentos restantes devem ser atribuídos ao elemento responsável, sem mascará-los com overflow-x hidden global. |
+
+## Responsividade: conteúdo compartilhado
+
+Os critérios RC descrevem a proposta da segunda etapa; sua aplicação e validação no navegador continuam pendentes.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RC01 | Banco, importação, prévia formatada do formulário, prova e relatórios usam os estilos compartilhados de quill-content; retirar as três definições duplicadas de dentro dos componentes sem remover os demais estilos da prova. |
+| RC02 | Texto e URLs longos quebram dentro do enunciado ou alternativa, sem alargar a página. Conferir a região do conteúdo em larguras de 320, 360, 390 e 1280 px. |
+| RC03 | Imagens e seus contêineres do SunEditor respeitam a largura disponível e preservam proporção. Imagens com largura definida menor que o espaço disponível não devem ser expandidas à força; verificar imagens antigas e novas, isoladas e em tabelas. |
+| RC04 | Tabelas largas permanecem tabelas e podem ser percorridas horizontalmente na região do enunciado ou alternativa; a página externa não deve alargar por causa do conteúdo. |
+| RC05 | Fórmulas KaTeX curtas e longas preservam sua estrutura, incluindo frações, expoentes, raízes, matrizes e vetores SVG. Fórmulas largas continuam alcançáveis pela rolagem local. |
+| RC06 | Alternativas preservam letra, seleção e indicação de acerto. A prévia HTML do formulário recebe quill-content; abrir o editor completo e salvar/cancelar mantém os critérios F08 a F10. |
+| RC07 | Conferir a prévia de impressão com texto, imagem, tabela e fórmula. A região compartilhada libera overflow na impressão, sem depender da posição anterior de rolagem. Registrar tabelas/fórmulas que ainda excedam a largura da folha para o ajuste específico dos relatórios. |
+| RC08 | As mudanças são de apresentação e não reescrevem o HTML salvo nem modificam respostas, correção ou documentos no Firestore. Conferir também os usos no resultado do aluno e na auditoria do professor. |
 
 ## Orientações para implementar os testes
 

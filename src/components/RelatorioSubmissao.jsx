@@ -49,10 +49,6 @@ export default function RelatorioSubmissao({
 
   return (
     <div className="relatorio-submissao-container" style={{ width: '100%', fontFamily: 'sans-serif' }}>
-      <style>{`
-        .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; color: #333; }
-        .quill-content img { max-width: 100%; height: auto; display: block; margin-top: 8px; border-radius: 4px; }
-      `}</style>
 
       {/* BANNER EXCLUSIVO DO ALUNO */}
       {modo === 'aluno' && (

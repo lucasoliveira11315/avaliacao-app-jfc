@@ -416,11 +416,6 @@ function BancoQuestoes() {
         />
       )}
 
-      <style>{`
-        .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; overflow-x: hidden; }
-        .quill-content img { max-width: 100%; height: auto; display: block; margin-top: 10px; }
-      `}</style>
-
       <header className={classes.cabecalho}>
         <h1 className={classes.titulo}>Banco de questões</h1>
 

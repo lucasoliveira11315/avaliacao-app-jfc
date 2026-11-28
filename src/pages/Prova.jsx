@@ -431,10 +431,6 @@ function Prova() {
       )}
 
       <style>{`
-        * { box-sizing: border-box; }
-        .quill-content { overflow-wrap: break-word; word-break: break-word; max-width: 100%; overflow-x: hidden; color: #333; }
-        .quill-content figure, .quill-content .se-component, .quill-content .se-image-container { max-width: 100% !important; width: auto !important; height: auto !important; margin-left: 0 !important; margin-right: 0 !important; }
-        .quill-content img { max-width: 100% !important; height: auto !important; object-fit: contain; display: block; margin-top: 10px; border-radius: 4px; }
         .layout-prova { display: flex; gap: 20px; align-items: flex-start; max-width: 1200px; margin: 0 auto; position: relative; }
         .coluna-mapa { flex: 0 0 280px; background-color: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); position: sticky; top: 20px; }
         .coluna-questao { flex: 1; min-width: 0; background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
