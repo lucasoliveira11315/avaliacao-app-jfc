@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 92 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração das consultas para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os quatro cenários de gravações simples extraídas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 95 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas, a extração das consultas e das gravações simples para serviço e a proteção contra respostas antigas no carregamento de questões estão presentes no código. Os três cenários de exclusões extraídas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -154,6 +154,14 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | S02 | criarQuestaoNoBanco cria exatamente um documento e retorna seus dados com o ID real. A página mantém a verificação de usuário, a inclusão conforme o filtro e o fechamento do formulário somente após sucesso. Preservar F01 a F03 e F11. |
 | S03 | atualizarConteudoQuestao aplica formatarConteudoQuestao, grava apenas os campos retornados no documento indicado e devolve esse conteúdo somente após confirmação. Preservar metadados e questões não editadas conforme F04 e atualizar a apresentação local após sucesso. |
 | S04 | Rejeições das gravações são propagadas ao formulário ou modal, sem atualizar antecipadamente a lista nem encerrar a edição. O serviço não apresenta alertas, confirmações nem altera estado React; os fluxos de cópia, exclusão e Dashboard permanecem com suas validações anteriores. |
+
+## Exclusões extraídas para serviço
+
+| ID | Comportamento esperado |
+| --- | --- |
+| P01 | excluirQuestaoDoBanco remove somente o documento indicado e propaga falhas para o cartão, preservando Q08 a Q10. Confirmação e atualização de questões e seleção continuam na página e acontecem na ordem existente. |
+| P02 | excluirQuestoesDoBanco recebe os IDs capturados, elimina repetições e usa um único commit; coleção vazia não inicia gravação. Preservar D01 a D08, incluindo bloqueios, seleção em falha e ausência de exclusões parciais. |
+| P03 | excluirAvaliacaoDoBanco consulta as questões no servidor e conserva a verificação de professor e o lote único para excluir ou desvincular questões junto da avaliação. Propagar rejeições sem alertas no serviço; preservar X01 a X08 e manter confirmações, bloqueios e atualizações locais na página. |
 
 ## Orientações para implementar os testes
 

@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from '../firebase';
 import {
-  collection, query, where, getDocsFromServer,
-  doc, deleteDoc, writeBatch, Timestamp
+  collection, doc, writeBatch, Timestamp
 } from 'firebase/firestore';
-
 import {
   buscarAvaliacoes,
   buscarQuestoesDoBanco,
   buscarQuestoesParaImportacao,
   salvarConfiguracoesDaAvaliacao,
   criarQuestaoNoBanco,
-  atualizarConteudoQuestao
+  atualizarConteudoQuestao,
+  excluirQuestaoDoBanco,
+  excluirQuestoesDoBanco,
+  excluirAvaliacaoDoBanco
 } from '../services/bancoQuestoesService';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import FormularioQuestao from '../components/FormularioQuestao';
@@ -197,37 +198,11 @@ function BancoQuestoes() {
     setOperacaoEmLote('exclusaoAvaliacao');
 
     try {
-      const consulta = query(
-        collection(db, 'questoes'),
-        where('avaliacaoId', '==', avaliacao.id)
-      );
-
-      const resultado = await getDocsFromServer(consulta);
-
-      if (resultado.docs.some((item) =>
-        item.data().professorId !== professorId
-      )) {
-        throw new Error(
-          'A avaliação possui questões de outro professor.'
-        );
-      }
-
-      const lote = writeBatch(db);
-
-      lote.delete(doc(db, 'avaliacoes', avaliacao.id));
-
-      resultado.docs.forEach((item) => {
-        if (apagarQuestoesJunto) {
-          lote.delete(item.ref);
-        } else {
-          lote.update(item.ref, {
-            avaliacaoId: null,
-            avaliacaoNome: null
-          });
-        }
+      await excluirAvaliacaoDoBanco({
+        professorId,
+        avaliacaoId: avaliacao.id,
+        apagarQuestoesJunto
       });
-
-      await lote.commit();
 
       setAvaliacaoes((atuais) =>
         atuais.filter((item) => item.id !== avaliacao.id)
@@ -255,7 +230,7 @@ function BancoQuestoes() {
   const excluirQuestao = useCallback(async (idQuestao) => {
     if (!window.confirm('Excluir esta questão?')) return;
 
-    await deleteDoc(doc(db, 'questoes', idQuestao));
+    await excluirQuestaoDoBanco(idQuestao);
 
     setQuestoes((atuais) =>
       atuais.filter((questao) => questao.id !== idQuestao)
@@ -327,13 +302,7 @@ function BancoQuestoes() {
     setOperacaoEmLote('exclusaoSelecionadas');
 
     try {
-      const lote = writeBatch(db);
-
-      idsParaExcluir.forEach((id) => {
-        lote.delete(doc(db, 'questoes', id));
-      });
-
-      await lote.commit();
+      await excluirQuestoesDoBanco(idsParaExcluir);
 
       setQuestoes((atuais) =>
         atuais.filter((questao) => !idsParaExcluir.has(questao.id))

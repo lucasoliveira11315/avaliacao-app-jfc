@@ -1,5 +1,6 @@
 import {
-  addDoc, collection, doc, getDocs, query, updateDoc, where
+  addDoc, collection, deleteDoc, doc, getDocs, getDocsFromServer,
+  query, updateDoc, where, writeBatch
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { formatarConteudoQuestao } from '../utils/questoes';
@@ -96,4 +97,59 @@ export async function atualizarConteudoQuestao(questaoId, dados) {
   await updateDoc(doc(db, 'questoes', questaoId), conteudo);
 
   return conteudo;
+}
+
+export async function excluirQuestaoDoBanco(questaoId) {
+  await deleteDoc(doc(db, 'questoes', questaoId));
+}
+
+export async function excluirQuestoesDoBanco(idsQuestoes) {
+  const ids = new Set(idsQuestoes);
+  if (ids.size === 0) return;
+
+  const lote = writeBatch(db);
+
+  ids.forEach((id) => {
+    lote.delete(doc(db, 'questoes', id));
+  });
+
+  await lote.commit();
+}
+
+export async function excluirAvaliacaoDoBanco({
+  professorId,
+  avaliacaoId,
+  apagarQuestoesJunto
+}) {
+  const consulta = query(
+    collection(db, 'questoes'),
+    where('avaliacaoId', '==', avaliacaoId)
+  );
+
+  const resultado = await getDocsFromServer(consulta);
+
+  if (resultado.docs.some((item) =>
+    item.data().professorId !== professorId
+  )) {
+    throw new Error(
+      'A avaliação possui questões de outro professor.'
+    );
+  }
+
+  const lote = writeBatch(db);
+
+  lote.delete(doc(db, 'avaliacoes', avaliacaoId));
+
+  resultado.docs.forEach((item) => {
+    if (apagarQuestoesJunto) {
+      lote.delete(item.ref);
+    } else {
+      lote.update(item.ref, {
+        avaliacaoId: null,
+        avaliacaoNome: null
+      });
+    }
+  });
+
+  await lote.commit();
 }
