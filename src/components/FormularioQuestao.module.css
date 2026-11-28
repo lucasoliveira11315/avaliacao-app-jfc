@@ -83,19 +83,12 @@
 }
 
 @media (width < $mantine-breakpoint-sm) {
-  .formulario {
-    --questao-tamanho-controle: 44px;
+    .formulario {
+    --questao-tamanho-controle: 36px;
   }
 
   .alternativa {
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
-    grid-template-areas:
-      "resposta editar remover"
-      "conteudo conteudo conteudo";
-  }
-
-  .editar {
-    justify-self: start;
+    gap: 6px;
   }
 
   .previa {

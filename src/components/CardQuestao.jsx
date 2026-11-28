@@ -1,7 +1,8 @@
 import { memo, useState } from 'react';
 import {
-  Alert, Badge, Button, Checkbox, Group, Paper, Stack, Text
+    Alert, Badge, Button, Checkbox, Paper, Stack, Text, VisuallyHidden
 } from '@mantine/core';
+import classes from './CardQuestao.module.css';
 
 function CardQuestao({
   questao,
@@ -36,7 +37,7 @@ function CardQuestao({
       component="article"
       aria-label={`Questão ${numero}`}
       withBorder
-      p="lg"
+      className={classes.cartao}
       radius="md"
       bg={selecionada ? 'indigo.0' : 'gray.0'}
       style={{
@@ -46,8 +47,8 @@ function CardQuestao({
       }}
     >
       <Stack gap="md">
-        <Group justify="space-between">
-          <Group gap="sm">
+        <div className={classes.cabecalho}>
+          <div className={classes.identificacao}>
             <Checkbox
               label={`Questão ${numero}`}
               checked={selecionada}
@@ -61,10 +62,12 @@ function CardQuestao({
             >
               {discursiva ? 'Discursiva' : 'Múltipla escolha'}
             </Badge>
-          </Group>
+          </div>
 
-          <Group gap="xs">
+          <div className={classes.acoes}>
             <Button
+              type="button"
+              aria-label={`Editar questão ${numero}`}
               variant="light"
               size="xs"
               onClick={() => onEditar(questao)}
@@ -74,6 +77,8 @@ function CardQuestao({
             </Button>
 
             <Button
+              type="button"
+              aria-label={`Excluir questão ${numero}`}
               color="red"
               variant="light"
               size="xs"
@@ -82,8 +87,8 @@ function CardQuestao({
             >
               Excluir
             </Button>
-          </Group>
-        </Group>
+          </div>
+        </div>
 
         {erro && (
           <Alert color="red" role="alert">
@@ -104,7 +109,7 @@ function CardQuestao({
               Espelho de resposta
             </Text>
 
-            <Text size="sm">
+            <Text size="sm" className={classes.espelho}>
               {questao.espelhoResposta || 'Nenhum critério especificado.'}
             </Text>
           </Paper>
@@ -128,29 +133,22 @@ function CardQuestao({
                         : undefined
                     }}
                   >
-                    <Group
-                      wrap="nowrap"
-                      align="flex-start"
-                      gap="sm"
-                    >
+                    <div className={classes.alternativa}>
                       <Text component="span" fw={700}>
                         {letra})
                       </Text>
 
                       <div
                         className="quill-content opcao-conteudo"
-                        style={{ flex: 1, minWidth: 0 }}
                         dangerouslySetInnerHTML={{
                           __html: texto || ''
                         }}
                       />
 
                       {correta && (
-                        <Badge color="green" size="xs">
-                          Correta
-                        </Badge>
+                        <VisuallyHidden>Alternativa correta</VisuallyHidden>
                       )}
-                    </Group>
+                    </div>
                   </Paper>
                 );
               })}

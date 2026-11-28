@@ -358,13 +358,7 @@ function BancoQuestoes() {
 
   const formularioNovaQuestao = exibindoFormNova && (
     <div
-      style={{
-        backgroundColor: '#f0fdf4',
-        border: '1px solid #34d399',
-        padding: 20,
-        borderRadius: 8,
-        marginBottom: 20
-      }}
+      className={classes.formularioNovo}
     >
       <FormularioQuestao
         professorId={professorId}
@@ -469,7 +463,14 @@ function BancoQuestoes() {
               {/* FORMULÁRIO DE NOVA QUESTÃO */}
               {formularioNovaQuestao}
 
-              <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }} />
+              <input
+                type="text"
+                aria-label="Buscar palavra no enunciado"
+                placeholder="🔍 Buscar palavra no enunciado..."
+                value={termoBusca}
+                onChange={(e) => setTermoBusca(e.target.value)}
+                className={classes.busca}
+              />
 
               <BarraAcoesSelecionadas
                 quantidade={selecionadas.length}
@@ -480,21 +481,13 @@ function BancoQuestoes() {
               <div
                 inert={excluindoSelecionadas}
                 aria-busy={excluindoSelecionadas}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '20px'
-                }}
+                className={classes.listaQuestoes}
               >
                 {questoesFiltradas.map((q, index) => (
                   editandoId === q.id ? (
                     <div
                       key={q.id}
-                      style={{
-                        padding: '20px',
-                        border: '1px solid #4f46e5',
-                        borderRadius: '8px'
-                      }}
+                      className={classes.formularioEdicao}
                     >
                       <FormularioQuestao
                         questaoId={q.id}

@@ -54,3 +54,52 @@
         padding-bottom: calc(184px + env(safe-area-inset-bottom, 0px));
     }
 }
+
+.listaQuestoes {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.formularioNovo,
+.formularioEdicao {
+  min-width: 0;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+.formularioNovo {
+  background-color: #f0fdf4;
+  border: 1px solid #34d399;
+  margin-bottom: 20px;
+}
+
+.formularioEdicao {
+  border: 1px solid #4f46e5;
+}
+
+.busca {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+  margin-bottom: 20px;
+  font-size: var(--mantine-font-size-sm);
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .listaQuestoes {
+    gap: 12px;
+  }
+
+  .formularioNovo,
+  .formularioEdicao {
+    padding: 12px;
+  }
+
+  .busca {
+    font-size: 1rem;
+  }
+}

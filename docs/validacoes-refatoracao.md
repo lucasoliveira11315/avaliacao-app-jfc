@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 160 cenários abaixo estão pendentes. A componentização, a separação entre serviço, hook e página, a padronização de datas, o Drawer, as ações compartilhadas e os acionadores flutuantes estão presentes no código. As etapas 1 e 2 da responsividade estão aplicadas. A etapa 3 está em ajuste: o usuário rejeitou a ampliação e o empilhamento no desktop. A correção proposta restaura a apresentação compacta e restringe os controles maiores e o empilhamento ao viewport abaixo de 48em. A compilação e o lint em memória não representam aplicação da correção nem aprovação visual.
+Situação da automação: todos os 168 cenários abaixo estão pendentes. As etapas 1 a 4 da responsividade estão presentes no código. Após a validação parcial da etapa 4, o usuário solicitou alinhar os controles dos formulários ao campo no celular e retirar o selo visível Correta dos cards. A correção proposta mantém os controles e o campo na mesma linha, usa controles móveis de 36 px e preserva o destaque verde com identificação textual apenas para leitores de tela. A compilação e o lint em memória não representam aplicação da correção nem aprovação visual de seus cenários.
 
 ## ModalCompartilhar
 
@@ -272,12 +272,12 @@ Os critérios RC descrevem a segunda etapa, presente no código e relatada como 
 
 ## Responsividade: formulário e SunEditor
 
-Os critérios RF incorporam a correção solicitada para preservar a apresentação compacta no desktop; sua aplicação e validação no navegador continuam pendentes.
+Os critérios RF incorporam a correção para preservar o desktop compacto, aplicada no código e relatada como melhor pelo usuário. A automação continua pendente; esse relato não representa aprovação individual de todos os cenários.
 
 | ID | Comportamento esperado |
 | --- | --- |
-| RF01 | A partir de 48em de viewport, manter letra, edição, conteúdo e remoção na mesma linha, inclusive no formulário estreito do Dashboard; rodapés não devem virar coluna apenas pela largura do componente. Abaixo de 48em, apresentar conteúdo da alternativa em linha separada e ações finais em coluna. |
-| RF02 | No desktop, controles das alternativas medem 28 por 28 px, campos usam seus tamanhos nativos e a prévia formatada tem altura mínima de 36 px. Abaixo de 48em, controles medem 44 por 44 px e campos usam fonte de 1rem e altura mínima de 44 px. Conferir também os rótulos de tipo de questão no celular. |
+| RF01 | Manter letra, lápis, conteúdo e remoção na mesma linha no desktop e no celular, inclusive na inserção manual e edição do banco e no Dashboard. No móvel, usar gap de 6 px e permitir que o campo ocupe o espaço restante; fórmulas largas mantêm rolagem local e abertura do editor completo. Rodapés continuam em coluna abaixo de 48em. |
+| RF02 | No desktop, controles das alternativas medem 28 por 28 px, campos usam seus tamanhos nativos e a prévia formatada tem altura mínima de 36 px. Abaixo de 48em, controles medem 36 por 36 px, ficam centralizados verticalmente em relação ao campo e campos usam fonte de 1rem e altura mínima de 44 px. Conferir também os rótulos de tipo de questão no celular. |
 | RF03 | Preservar seleção correta, conteúdo e reindexação das alternativas. Desabilitar remoção com duas alternativas e inclusão com 26; manter as guardas existentes. A prévia formatada abre por clique, Enter ou Espaço, e o foco é visível. |
 | RF04 | Os rodapés preservam salvar, cancelar, adicionar abaixo e excluir conforme as propriedades recebidas. No desktop, manter botões compactos com altura mínima de 36 px; no celular, empilhar com altura mínima de 44 px. Rótulos extensos quebram sem transbordamento. Conferir também o botão de adicionar alternativa e o rodapé do modal. |
 | RF05 | Abaixo de 48em, o modal de alternativa ocupa a tela; acima disso permanece centralizado. Clicar fora não fecha. Redimensionar e girar o aparelho preservam a instância do editor e o rascunho; Concluir e Cancelar preservam F09. |
@@ -286,6 +286,21 @@ Os critérios RF incorporam a correção solicitada para preservar a apresentaç
 | RF08 | Diálogos nativos de imagem, link e fórmula respeitam a largura e a altura disponíveis, permitindo rolagem até os controles de fechamento e confirmação. Conferir teclado virtual, orientação paisagem e área segura, inclusive dentro do modal Mantine. |
 | RF09 | Preservar F08 a F12: HTML antigo, fórmulas e imagens, captura do enunciado antes de 300 ms, callbacks de revisão da IA e bloqueios durante gravação. A toolbar não depende de novos estados React nem altera as chaves usadas para resetar os editores. |
 | RF10 | Retirar a contenção e as container queries introduzidas na primeira proposta do formulário. Não aplicar contenção de layout ao ancestral do SunEditor. Tela cheia e diálogos fixed do editor devem continuar ocupando a área esperada. Não alterar dados ou serviços do Firestore nesta etapa. |
+
+## Responsividade: cards e acabamento do banco
+
+Os critérios RB incorporam a revisão solicitada após a aplicação da quarta etapa: retirar o selo visível Correta e preservar o destaque verde. A aplicação dessa correção e sua validação no navegador continuam pendentes.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RB01 | A partir de 48em, preservar cards com padding de 20 px e botões Editar/Excluir no tamanho xs. A alternativa correta fica destacada em verde, sem selo visível. Manter cabeçalho compacto e comparação visual com a apresentação já aprovada pelo usuário. |
+| RB02 | Abaixo de 48em, usar padding de 12 px no card; identificação e ações ficam em regiões separadas. Editar e Excluir compartilham uma linha com larguras iguais e altura mínima de 40 px; o rótulo de seleção oferece altura de 40 px sem alterar seu comportamento. |
+| RB03 | Remover o selo visível Correta no desktop e no celular. A alternativa correspondente a respostaCorreta preserva fundo e borda verdes e contém identificação Alternativa correta em VisuallyHidden para leitores de tela. Usar apenas duas colunas para letra e conteúdo, sem terceira coluna ou linha reservada ao selo. Gabarito ausente não deve gerar destaque ou identificação de correta. |
+| RB04 | Espelhos de resposta preservam quebras de linha e acomodam palavras extensas sem alargar o card. Conferir discursivas com e sem espelho e títulos de identificação longos. |
+| RB05 | Preservar gap de 20 px entre questões e padding de 20 px nos formulários no desktop. No celular, usar 12 px nesses espaços. A busca continua fluida, possui nome acessível e usa fonte de 1rem no celular. |
+| RB06 | Conferir imagens, tabelas e fórmulas em enunciados e alternativas nos cards, incluindo a alternativa correta. Preservar RC02 a RC06 e a rolagem local, sem transbordamento causado pelos novos grids. |
+| RB07 | Preservar Q01 a Q10: selecionar uma vez pelo checkbox/rótulo, editar o item correto, excluir com bloqueios e feedback, manter erro e liberar após rejeição. A extração dos estilos não deve alterar callbacks, serviços ou memoização; preservar também os bloqueios em lote e N08. |
+| RB08 | Abrir criação e edição em larguras de 320, 360, 390 e 1280 px, inclusive criação sem pasta selecionada. Redimensionar preserva rascunho e seleção. Conferir o último cartão, a reserva dos acionadores flutuantes e o retorno de Salvar/Cancelar à lista. |
 
 ## Orientações para implementar os testes
 
