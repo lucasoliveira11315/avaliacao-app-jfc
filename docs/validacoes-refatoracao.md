@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 81 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação atômica da avaliação e a exclusão atômica das selecionadas estão presentes no código. Os oito cenários de exclusão atômica de avaliação acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 88 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração das consultas para serviço estão presentes no código. Os sete cenários de carregamento de questões acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
 
 ## ModalCompartilhar
 
@@ -133,6 +133,18 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | X06 | Enquanto consulta e commit estiverem pendentes, bloquear filtros, painel, navegação interna para Dashboard e repetição da operação; compartilhar o bloqueio com criação e exclusão de selecionadas. Liberar após sucesso ou falha. |
 | X07 | Impedir iniciar a exclusão com carregamento, formulário de criação/edição ou modal aberto; não descartar rascunhos. Após sucesso, remover a avaliação da lista local e dos destinos, limpar filtro, questões, seleção, edição e busca, sem nova consulta de avaliações. |
 | X08 | A garantia do lote abrange os documentos retornados pela consulta. Não interpretar como resolvida a concorrência de outra aba que crie ou revincule questões entre consulta e commit; a proteção entre clientes permanece pendente para o trabalho de backend e regras. |
+
+## Carregamento de questões e consultas extraídas
+
+| ID | Comportamento esperado |
+| --- | --- |
+| L01 | As consultas extraídas preservam as avaliações e suas ordenações, os filtros Todas, Avulsas e por avaliação e a lista de importação, incluindo sua ordenação e exclusão de questões diretamente vinculadas ao destino. Usar o ID real do documento ao converter os resultados. |
+| L02 | Ao iniciar A e depois B, concluir B antes de A deve manter filtro e questões de B; o sucesso tardio de A não substitui a lista. Conferir também A → B → A com três solicitações independentes. |
+| L03 | Uma solicitação antiga que termine enquanto a atual está pendente não encerra o indicador de carregamento, tanto em sucesso quanto em rejeição. |
+| L04 | Uma rejeição antiga não apresenta mensagem de erro nem altera a lista ou o indicador da consulta atual. Controlar as Promises para validar sem depender da velocidade do emulador. |
+| L05 | Uma rejeição da consulta atual encerra o carregamento e apresenta mensagem de erro com orientação para tentar novamente; selecionar a pasta novamente limpa o erro e pode carregar os dados com sucesso. Resultado vazio bem-sucedido não é apresentado como erro. |
+| L06 | A limpeza do efeito na desmontagem ou troca do professor invalida solicitações pendentes anteriores, impedindo que seus resultados, erros e finally atualizem o estado depois dessa limpeza. Não interpretar esse critério como reinicialização completa de todos os estados da página na troca de usuário. |
+| L07 | Preservar limpeza de seleção, busca e edição ao trocar filtros e o bloqueio da troca durante a exclusão de avaliação. Invalidar respostas não cancela consultas já enviadas e não deve ser apresentado como redução de leituras do Firestore. |
 
 ## Orientações para implementar os testes
 

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from '../firebase';
 import {
-  collection, query, where, getDocs, getDocsFromServer,
+  collection, query, where, getDocsFromServer,
   doc, deleteDoc, updateDoc, addDoc, writeBatch, Timestamp
 } from 'firebase/firestore';
+
+import {
+  buscarAvaliacoes,
+  buscarQuestoesDoBanco,
+  buscarQuestoesParaImportacao
+} from '../services/bancoQuestoesService';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import FormularioQuestao from '../components/FormularioQuestao';
 import {
@@ -25,6 +31,8 @@ function BancoQuestoes() {
   const [filtroAtual, setFiltroAtual] = useState(null);
   const [questoes, setQuestoes] = useState([]);
   const [carregando, setCarregando] = useState(false);
+  const [erroCarregamento, setErroCarregamento] = useState('');
+  const carregamentoQuestoesRef = useRef(0);
 
   const [termoBusca, setTermoBusca] = useState('');
   const [buscaAvaliacao, setBuscaAvaliacao] = useState('');
@@ -52,26 +60,6 @@ function BancoQuestoes() {
     (avaliacao) => avaliacao.id !== filtroAtual?.id
   );
 
-  const buscarAvaliacoes = useCallback(async (uid) => {
-    const consulta = query(
-      collection(db, 'avaliacoes'),
-      where('professorId', '==', uid)
-    );
-
-    const resultado = await getDocs(consulta);
-
-    const listaAvaliacoes = resultado.docs.map((item) => ({
-      ...item.data(),
-      id: item.id
-    }));
-
-    listaAvaliacoes.sort(
-      (a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis()
-    );
-
-    return listaAvaliacoes;
-  }, []);
-
   useEffect(() => {
     let ativo = true;
 
@@ -85,42 +73,67 @@ function BancoQuestoes() {
         }
       });
 
-    return () => { ativo = false; };
-  }, [professorId, buscarAvaliacoes]);
+    return () => {
+      ativo = false;
+      carregamentoQuestoesRef.current += 1;
+    };
+  }, [professorId]);
 
   const carregarQuestoes = async (tipo, avaliacao = null) => {
     if (operacaoEmLoteRef.current === 'exclusaoAvaliacao') return;
 
+    const idCarregamento = ++carregamentoQuestoesRef.current;
+
+    const aindaAtual = () =>
+      idCarregamento === carregamentoQuestoesRef.current;
+
     setCarregando(true);
+    setErroCarregamento('');
     setQuestoes([]);
     setTermoBusca('');
     setEditandoId(null);
     setSelecionadas([]);
     setExibindoFormNova(false);
 
-    if (tipo === 'avaliacao') setFiltroAtual({ tipo: 'avaliacao', ...avaliacao });
-    else if (tipo === 'todas') setFiltroAtual({ tipo: 'todas', id: 'todas', nome: 'Todas as Questões' });
-    else if (tipo === 'avulsas') setFiltroAtual({ tipo: 'avulsas', id: 'avulsas', nome: 'Questões Avulsas' });
+    if (tipo === 'avaliacao') {
+      setFiltroAtual({ tipo: 'avaliacao', ...avaliacao });
+    } else if (tipo === 'todas') {
+      setFiltroAtual({
+        tipo: 'todas',
+        id: 'todas',
+        nome: 'Todas as Questões'
+      });
+    } else if (tipo === 'avulsas') {
+      setFiltroAtual({
+        tipo: 'avulsas',
+        id: 'avulsas',
+        nome: 'Questões Avulsas'
+      });
+    }
 
     try {
-      let q = (tipo === 'avaliacao')
-        ? query(collection(db, "questoes"), where("avaliacaoId", "==", avaliacao.id))
-        : query(collection(db, "questoes"), where("professorId", "==", usuario.uid));
-
-      const querySnapshot = await getDocs(q);
-      let listaQuestoes = [];
-      querySnapshot.forEach((docItem) => {
-        listaQuestoes.push({ id: docItem.id, ...docItem.data() });
+      const listaQuestoes = await buscarQuestoesDoBanco({
+        professorId,
+        tipo,
+        avaliacaoId: avaliacao?.id
       });
 
-      if (tipo === 'avulsas') listaQuestoes = listaQuestoes.filter(q => !q.avaliacaoId);
-
-      listaQuestoes.sort((a, b) => a.dataCriacao.toMillis() - b.dataCriacao.toMillis());
-      setQuestoes(listaQuestoes);
+      if (aindaAtual()) {
+        setQuestoes(listaQuestoes);
+      }
     } catch (erro) {
-      console.error(erro);
+      if (aindaAtual()) {
+        console.error('Erro ao carregar questões:', erro);
+
+        setErroCarregamento(
+          'Não foi possível carregar as questões. ' +
+          'Selecione a pasta novamente para tentar outra vez.'
+        );
+      }
     } finally {
-      setCarregando(false);
+      if (aindaAtual()) {
+        setCarregando(false);
+      }
     }
   };
 
@@ -466,27 +479,11 @@ function BancoQuestoes() {
     }
   };
 
-  const buscarQuestoesParaImportar = useCallback(async (avaliacaoId) => {
-    if (!professorId) {
-      throw new Error('Usuário não autenticado.');
-    }
-
-    const consulta = query(
-      collection(db, 'questoes'),
-      where('professorId', '==', professorId)
-    );
-
-    const resultado = await getDocs(consulta);
-
-    const obterTempo = (q) =>
-      q.dataCriacao?.toMillis?.() ??
-      new Date(q.dataCriacao || 0).getTime();
-
-    return resultado.docs
-      .map((item) => ({ ...item.data(), id: item.id }))
-      .filter((q) => q.avaliacaoId !== avaliacaoId)
-      .sort((a, b) => obterTempo(b) - obterTempo(a));
-  }, [professorId]);
+  const buscarQuestoesParaImportar = useCallback(
+    (avaliacaoId) =>
+      buscarQuestoesParaImportacao(professorId, avaliacaoId),
+    [professorId]
+  );
 
   const confirmarImportacaoDoBanco = async (destino, escolhidas) => {
     const novasSalvas = await copiarQuestoesParaAvaliacao(
@@ -612,6 +609,8 @@ function BancoQuestoes() {
             <div style={{ textAlign: 'center', color: '#888', marginTop: '100px' }}><h2>Selecione uma pasta ao lado</h2></div>
           ) : carregando ? (
             <p>Carregando questões...</p>
+          ) : erroCarregamento ? (
+            <p role="alert">{erroCarregamento}</p>
           ) : (
             <>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
@@ -659,7 +658,7 @@ function BancoQuestoes() {
                         : '🗑️ Excluir Avaliação'}
                     </button>
                   )}
-                  </div>
+                </div>
               </div>
 
               {/* FORMULÁRIO DE NOVA QUESTÃO */}
