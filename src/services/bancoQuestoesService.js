@@ -7,6 +7,10 @@ import {
   formatarConteudoQuestao,
   formatarQuestaoParaBanco
 } from '../utils/questoes';
+import {
+  compararPorDataCriacaoCrescente,
+  compararPorDataCriacaoDecrescente
+} from '../utils/datas';
 
 const converterDocumentos = (resultado) =>
   resultado.docs.map((item) => ({
@@ -23,7 +27,7 @@ export async function buscarAvaliacoes(professorId) {
   const resultado = await getDocs(consulta);
 
   return converterDocumentos(resultado).sort(
-    (a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis()
+    compararPorDataCriacaoDecrescente
   );
 }
 
@@ -49,9 +53,7 @@ export async function buscarQuestoesDoBanco({
     ? questoes.filter((questao) => !questao.avaliacaoId)
     : questoes;
 
-  return filtradas.sort(
-    (a, b) => a.dataCriacao.toMillis() - b.dataCriacao.toMillis()
-  );
+  return filtradas.sort(compararPorDataCriacaoCrescente);
 }
 
 export async function buscarQuestoesParaImportacao(
@@ -69,13 +71,9 @@ export async function buscarQuestoesParaImportacao(
 
   const resultado = await getDocs(consulta);
 
-  const obterTempo = (questao) =>
-    questao.dataCriacao?.toMillis?.() ??
-    new Date(questao.dataCriacao || 0).getTime();
-
   return converterDocumentos(resultado)
     .filter((questao) => questao.avaliacaoId !== avaliacaoId)
-    .sort((a, b) => obterTempo(b) - obterTempo(a));
+    .sort(compararPorDataCriacaoDecrescente);
 }
 
 export async function salvarConfiguracoesDaAvaliacao(

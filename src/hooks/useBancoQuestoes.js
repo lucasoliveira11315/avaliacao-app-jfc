@@ -12,6 +12,7 @@ import {
     copiarQuestoesParaAvaliacao,
     criarAvaliacaoComQuestoes
 } from '../services/bancoQuestoesService';
+import { compararPorDataCriacaoDecrescente } from '../utils/datas';
 
 export default function useBancoQuestoes(professorId) {
     const [avaliacoes, setAvaliacaoes] = useState([]);
@@ -210,9 +211,7 @@ export default function useBancoQuestoes(professorId) {
         });
 
         setAvaliacaoes((atuais) =>
-            [novaAvaliacao, ...atuais].sort(
-                (a, b) => b.dataCriacao.toMillis() - a.dataCriacao.toMillis()
-            )
+            [novaAvaliacao, ...atuais].sort(compararPorDataCriacaoDecrescente)
         );
 
         return novaAvaliacao;

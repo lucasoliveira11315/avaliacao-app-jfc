@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 118 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão, da barra lateral e da barra de ações da pasta, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração de consultas e gravações para serviço e hook estão presentes no código. O hook oferece dados e comandos sem expor setters. Os cinco cenários da barra de ações das selecionadas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário.
+Situação da automação: todos os 123 cenários abaixo estão pendentes. O reaproveitamento do formulário, a extração do cartão e das três barras, o consumo do contexto da rota, a criação e as exclusões atômicas e a extração de consultas e gravações para serviço e hook estão presentes no código. O hook oferece dados e comandos sem expor setters. Os cinco cenários de padronização de datas acompanham a próxima alteração proposta, ainda a ser aplicada pelo usuário; nesta etapa, as substituições se limitam ao serviço e ao hook do Banco de Questões.
 
 ## ModalCompartilhar
 
@@ -210,6 +210,16 @@ O usuário informou funcionamento adequado após extrair a apresentação das qu
 | V03 | Durante qualquer operação em lote, os três botões ficam desabilitados. Durante criação ou exclusão das selecionadas, o botão correspondente mostra texto e indicador de processamento; preservar o bloqueio por ref da página contra chamadas repetidas. |
 | V04 | Preservar N08: durante a criação, a lista continua permitindo selecionar outras questões e o contador acompanha a seleção atual; a conclusão limpa apenas os IDs capturados no início. Durante exclusão das selecionadas, preservar o inert da lista e os critérios D01 a D08. |
 | V05 | Ao excluir ou enviar a última selecionada com sucesso, ocultar a barra; cancelar ou falhar preserva a seleção conforme os critérios anteriores. Os botões quebram linha em espaço reduzido e continuam acessíveis pelo teclado quando habilitados. |
+
+## Datas e ordenação do Banco de Questões
+
+| ID | Comportamento esperado |
+| --- | --- |
+| R01 | dataEmMilissegundos converte Timestamp do Firestore, Date válido, número em milissegundos e texto ISO com fuso explícito representando o mesmo instante para o mesmo número. Preservar 0 e valores negativos válidos; não interpretar números como segundos. |
+| R02 | Datas ausentes, null, texto vazio ou inválido, Date inválido, NaN, Infinity e objetos comuns sem conversão suportada retornam 0. Booleanos não são tratados como datas. O fallback é apenas para comparação, sem sobrescrever os documentos. |
+| R03 | compararPorDataCriacaoCrescente ordena questões da mais antiga para a mais recente; compararPorDataCriacaoDecrescente ordena avaliações e lista de importação da mais recente para a mais antiga. Datas com fallback 0 se posicionam como o instante de referência 1970-01-01T00:00:00Z, e não necessariamente no final. |
+| R04 | A ordenação local após criar avaliação usa o mesmo comparador do carregamento inicial. Abrir ou recarregar avaliações e questões com formatos suportados misturados ou datas ausentes não falha por chamar toMillis em um valor sem esse método. Datas iguais mantêm sua ordem relativa na lista de entrada. |
+| R05 | O utilitário não altera dataCriacao nem outros campos dos objetos comparados. Preservar cópias, ordem das questões escolhidas e criação atômica conforme N02 a N09; o trabalho desta etapa não migra documentos nem modifica as telas de prova e resultados. |
 
 ## Orientações para implementar os testes
 
