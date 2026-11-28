@@ -8,6 +8,7 @@ import ModalEnviarParaAvaliacao from '../components/ModalEnviarParaAvaliacao';
 import CardQuestao from '../components/CardQuestao';
 import BarraLateralBanco from '../components/BarraLateralBanco';
 import BarraAcoesBanco from '../components/BarraAcoesBanco';
+import BarraAcoesSelecionadas from '../components/BarraAcoesSelecionadas';
 
 function BancoQuestoes() {
   const { usuario } = useOutletContext();
@@ -391,48 +392,15 @@ function BancoQuestoes() {
 
               <input type="text" placeholder="🔍 Buscar palavra no enunciado..." value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', marginBottom: '20px', boxSizing: 'border-box' }} />
 
-              {selecionadas.length > 0 && (
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                  <button disabled={processandoLote} onClick={abrirModalEnviarParaAvaliacao} style={{ padding: '8px 16px', backgroundColor: '#0ea5e9', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-                    📥 Enviar para Avaliação Existente
-                  </button>
-                  <button
-                    onClick={criarAvaliacaoDasSelecionadas}
-                    disabled={processandoLote}
-                    style={{
-                      padding: '8px 16px',
-                      backgroundColor: '#4f46e5',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: processandoLote ? 'wait' : 'pointer',
-                      fontWeight: 'bold'
-                    }}
-                  >
-                    {criandoAvaliacao
-                      ? 'Criando avaliação...'
-                      : '📑 Criar Avaliação com Selecionadas'}
-                  </button>
-                  <button
-                    onClick={excluirSelecionadasLote}
-                    disabled={processandoLote}
-                    aria-busy={excluindoSelecionadas}
-                    style={{
-                      padding: '8px 16px',
-                      backgroundColor: '#ef4444',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: processandoLote ? 'wait' : 'pointer',
-                      fontWeight: 'bold'
-                    }}
-                  >
-                    {excluindoSelecionadas
-                      ? 'Excluindo questões...'
-                      : '🗑️ Excluir Selecionadas'}
-                  </button>
-                </div>
-              )}
+              <BarraAcoesSelecionadas
+                quantidade={selecionadas.length}
+                processandoLote={processandoLote}
+                criandoAvaliacao={criandoAvaliacao}
+                excluindoSelecionadas={excluindoSelecionadas}
+                onEnviar={abrirModalEnviarParaAvaliacao}
+                onCriarAvaliacao={criarAvaliacaoDasSelecionadas}
+                onExcluir={excluirSelecionadasLote}
+              />
 
               <div
                 inert={excluindoSelecionadas}
