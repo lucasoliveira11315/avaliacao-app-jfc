@@ -10,6 +10,10 @@ import {
   getFunctions,
   connectFunctionsEmulator
 } from "firebase/functions";
+import {
+  initializeAppCheck,
+  ReCaptchaEnterpriseProvider
+} from "firebase/app-check";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
 
@@ -34,9 +38,28 @@ const configuracaoLocal = {
   appId: "demo-app-id"
 };
 
-const app = initializeApp(
+export const app = initializeApp(
   usarEmuladores ? configuracaoLocal : firebaseConfig
 );
+function prepararAppCheck() {
+  const siteKey = import.meta.env.VITE_APPCHECK_SITE_KEY;
+
+  if (usarEmuladores || !siteKey) return null;
+
+  if (
+    import.meta.env.DEV &&
+    import.meta.env.VITE_APPCHECK_DEBUG === "true"
+  ) {
+    self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+  }
+
+  return initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(siteKey),
+    isTokenAutoRefreshEnabled: true
+  });
+}
+
+export const appCheck = prepararAppCheck();
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);

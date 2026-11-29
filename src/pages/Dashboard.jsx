@@ -3,7 +3,7 @@ import { auth, db } from '../firebase';
 import { signOut } from 'firebase/auth';
 import { collection, addDoc, doc, writeBatch } from 'firebase/firestore';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { GoogleGenAI } from '@google/genai';
+import { listarModelosIA, gerarConteudoIA } from '../services/iaService';
 import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileInput, TextInput, Alert, Stack, Checkbox, Badge } from '@mantine/core';
 import { IconCrop } from '@tabler/icons-react';
 import FormularioQuestao from '../components/FormularioQuestao';
@@ -22,8 +22,6 @@ import {
   aplicarImagemNoEnunciado
 } from '../utils/pdfImagens';
 import classes from './Dashboard.module.css';
-
-const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
 // ============================================================================
 // SUBCOMPONENTE 1: Barra isolada para digitar o nome da avaliação.
@@ -307,19 +305,18 @@ function Dashboard() {
     let ativo = true;
     const buscarModelosIA = async () => {
       try {
-        const resposta = await ai.models.list();
-        const lista = [];
-        for await (const modelo of resposta) {
-          const nomeLimpo = modelo.name.replace('models/', '');
-          if (nomeLimpo.includes('gemini')) lista.push(nomeLimpo);
-        }
+        const lista = await listarModelosIA();
         if (ativo) {
           setModelosDisponiveis(lista);
           if (lista.length > 0) setModeloSelecionado(lista[0]);
         }
       } catch (erro) {
         console.error(erro);
-        if (ativo) setStatusIA('Não foi possível carregar a lista de modelos.');
+        if (ativo) {
+          setStatusIA(
+            erro.message || 'Não foi possível carregar a lista de modelos.'
+          );
+        }
       } finally {
         if (ativo) setCarregandoModelos(false);
       }
@@ -433,7 +430,7 @@ function Dashboard() {
               - Para potências e expoentes numéricos, NUNCA use circunflexo como "x^2" ou "10^3"; use SEMPRE os caracteres sobrescritos Unicode nativos (⁰, ¹, ², ³, ⁴, ⁵, ⁶, ⁷, ⁸, ⁹, ⁺, ⁻), escrevendo por exemplo "f(x) = ax² + bx + c", "x³", "m²", "10⁻³".
               - Escreva funções, equações e variáveis usando letras ASCII normais do teclado (ex: "P(d) = 2d + 5" e NUNCA caracteres matemáticos itálicos de PDF como "𝑃 (𝑑) = 2𝑑 + 5").`;
 
-      const response = await ai.models.generateContent({
+      const response = await gerarConteudoIA({
         model: modeloSelecionado,
         contents: [
           { inlineData: { data: pdfBase64, mimeType: 'application/pdf' } },
