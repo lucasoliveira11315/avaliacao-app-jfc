@@ -1,0 +1,50 @@
+.pagina {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 40px 20px;
+  background: var(--mantine-color-gray-0);
+}
+
+.painel {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 28px;
+  overflow-wrap: anywhere;
+}
+
+.botao {
+  height: auto;
+  min-height: 36px;
+  padding-block: 8px;
+}
+
+.rotuloBotao {
+  white-space: normal;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.999em) {
+  .pagina {
+    padding: var(--app-page-padding);
+    padding-bottom: max(
+      var(--app-page-padding),
+      env(safe-area-inset-bottom)
+    );
+  }
+
+  .painel {
+    padding: 16px;
+  }
+
+  .campo {
+    min-width: 0;
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .botao {
+    min-height: 44px;
+  }
+}

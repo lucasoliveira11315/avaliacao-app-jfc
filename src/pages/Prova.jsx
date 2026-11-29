@@ -4,7 +4,7 @@ import { db, auth } from '../firebase';
 import { doc, getDoc, collection, query, where, getDocs, addDoc } from 'firebase/firestore';
 import { onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import RelatorioSubmissao from '../components/RelatorioSubmissao';
-
+import EntradaProva from '../components/EntradaProva';
 function Prova() {
   const { id } = useParams();
 
@@ -404,7 +404,23 @@ function Prova() {
 
   const questaoAtiva = questoes[questaoAtual];
   const modoAcessoLogin = avaliacao?.modoAcesso === 'login' || avaliacao?.modoAcesso === 'restrito';
-
+  if (etapa === 'acesso') {
+    return (
+      <EntradaProva
+        avaliacao={avaliacao}
+        turmas={turmas}
+        turmaSelecionada={turmaSelecionada}
+        onTurmaChange={setTurmaSelecionada}
+        alunoNome={alunoNome}
+        onNomeChange={setAlunoNome}
+        modoAcessoLogin={modoAcessoLogin}
+        usuarioLogado={usuarioLogado}
+        onLogin={fazerLoginComGoogle}
+        onTrocarConta={sairDaConta}
+        onSubmit={submeterIdentificacao}
+      />
+    );
+  }
   return (
     <div style={{ backgroundColor: '#f3f4f6', minHeight: '100vh', padding: '20px', fontFamily: 'sans-serif', boxSizing: 'border-box' }}>
 
@@ -482,78 +498,6 @@ function Prova() {
       </div>
 
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-
-        {/* TELA DE IDENTIFICAÇÃO DO ALUNO */}
-        {etapa === 'acesso' && (
-          <div style={{ maxWidth: '550px', margin: '30px auto', backgroundColor: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', textAlign: 'center' }}>
-
-            <div style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '20px', backgroundColor: modoAcessoLogin ? '#f3e8ff' : '#dcfce7', color: modoAcessoLogin ? '#6b21a8' : '#15803d', fontWeight: 'bold', fontSize: '13px', marginBottom: '15px' }}>
-              {modoAcessoLogin ? '🔐 Acesso Exigindo Conta Google' : '🔓 Acesso Livre com Nome Completo'}
-            </div>
-
-            <h2 style={{ color: '#4f46e5', margin: '0 0 20px 0' }}>Identificação do Estudante</h2>
-
-            <form onSubmit={submeterIdentificacao} style={{ display: 'flex', flexDirection: 'column', gap: '18px', textAlign: 'left' }}>
-
-              <div>
-                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
-                  🏫 Sua Turma: <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-
-                {turmas.length > 0 ? (
-                  <select value={turmaSelecionada} onChange={(e) => setTurmaSelecionada(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', backgroundColor: '#fff', color: '#1f2937' }}>
-                    <option value="">-- Selecione sua Turma --</option>
-                    {turmas.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
-                  </select>
-                ) : (
-                  <input type="text" placeholder="Digite sua Turma (ex: 3º Ano A)" value={turmaSelecionada} onChange={(e) => setTurmaSelecionada(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
-                )}
-              </div>
-
-              {modoAcessoLogin ? (
-                <div>
-                  <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
-                    🔐 Autenticação do Estudante: <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  {usuarioLogado ? (
-                    <div style={{ backgroundColor: '#f0fdf4', padding: '15px', borderRadius: '8px', border: '1px solid #bbf7d0', textAlign: 'center' }}>
-                      <p style={{ margin: '0 0 4px 0', color: '#166534', fontWeight: 'bold', fontSize: '13px' }}>✅ Autenticado no Google:</p>
-                      <p style={{ margin: '0 0 2px 0', color: '#15803d', fontWeight: 'bold', fontSize: '15px' }}>{usuarioLogado.displayName || usuarioLogado.email}</p>
-                      <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#166534' }}>{usuarioLogado.email}</p>
-                      <button type="button" onClick={sairDaConta} style={{ padding: '6px 12px', backgroundColor: 'transparent', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>
-                        Trocar de Conta Google
-                      </button>
-                    </div>
-                  ) : (
-                    <button type="button" onClick={fazerLoginComGoogle} style={{ width: '100%', padding: '14px', backgroundColor: 'white', color: '#374151', border: '1px solid #d1d5db', borderRadius: '8px', fontWeight: 'bold', fontSize: '15px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
-                      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google Logo" style={{ width: '20px', height: '20px' }} />
-                      Fazer Login com Conta Google
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', color: '#374151', fontSize: '14px' }}>
-                    👤 Nome Completo do Aluno: <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <input type="text" placeholder="Digite seu Nome Completo" value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} required style={{ width: '100%', padding: '12px', borderRadius: '6px', border: '1px solid #ccc', fontSize: '16px', boxSizing: 'border-box' }} />
-                </div>
-              )}
-
-              {avaliacao.tempoLimite > 0 && (
-                <div style={{ backgroundColor: '#eff6ff', padding: '12px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: '13px' }}>
-                  ⏱️ <strong>Atenção:</strong> Esta prova possui tempo limite de <strong>{avaliacao.tempoLimite} minutos</strong>.
-                </div>
-              )}
-
-              <button type="submit" disabled={modoAcessoLogin && !usuarioLogado} style={{ padding: '14px', backgroundColor: (modoAcessoLogin && !usuarioLogado) ? '#9ca3af' : '#4f46e5', color: 'white', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '16px', cursor: (modoAcessoLogin && !usuarioLogado) ? 'not-allowed' : 'pointer', marginTop: '10px' }}>
-                Entrar em Tela Cheia e Iniciar Prova
-              </button>
-            </form>
-
-            <p style={{ color: '#ef4444', fontSize: '13px', marginTop: '15px', fontWeight: 'bold' }}>⚠️ O modo tela cheia é obrigatório.</p>
-          </div>
-        )}
 
         {/* TELA DE RESULTADO APÓS ENVIAR A PROVA (USA COMPONENTE REUSÁVEL) */}
         {etapa === 'finalizada' && (() => {

@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: execução dos 208 cenários abaixo pendente de registro. As etapas de responsividade 1 a 7 foram aplicadas e o usuário autorizou prosseguir após validações manuais. Gerenciamento de acessos ficou por último. Resultados e relatório compartilhado estão em revisão: a primeira correção funcional foi relatada como funcionando; a adaptação das tabelas móveis está proposta, com validação visual pendente. Lint e compilação do CSS em memória não equivalem a testes de comportamento.
+Situação da automação: execução dos 224 cenários abaixo pendente de registro. As etapas de responsividade 1 a 7 foram aplicadas e o usuário autorizou prosseguir após validações manuais. Gerenciamento de acessos ficou por último. Resultados e relatório compartilhado estão em revisão: a primeira correção funcional foi relatada como funcionando; a adaptação das tabelas móveis foi relatada como funcionando. A entrada Mantine e o QR opcional no modal estão propostos, ainda pendentes de aplicação. Lint e compilação do CSS em memória não equivalem a testes de comportamento.
 
 ## ModalCompartilhar
 
@@ -364,7 +364,7 @@ O usuário informou funcionamento após a primeira correção funcional. RR06 e 
 
 ## Responsividade: tabelas e alinhamento do relatório
 
-Correção proposta para a rolagem horizontal e os desalinhamentos relatados pelo usuário. JSX e CSS foram verificados em memória; aplicação e validação visual pelo usuário permanecem pendentes. As verificações cobrem o componente compartilhado pelo professor e pelo aluno.
+Correção aplicada para a rolagem horizontal e os desalinhamentos relatados pelo usuário, que informou funcionamento. A execução automatizada continua pendente e o relato não aprova individualmente todos os cenários. As verificações cobrem o componente compartilhado pelo professor e pelo aluno.
 
 | ID | Comportamento esperado |
 | --- | --- |
@@ -376,6 +376,36 @@ Correção proposta para a rolagem horizontal e os desalinhamentos relatados pel
 | RV06 | Cabeçalho do professor empilha identificação e ações no celular, sem perder botões ou rótulos. Campo de correção fica contido, abaixo do rótulo, com fonte de 16 px e altura mínima de 40 px; não alterar opções, valores e salvamento. |
 | RV07 | Manter cabeçalhos de coluna acessíveis mesmo quando visualmente ocultos no celular, papéis de tabela, grupos, linhas e células; rótulos visíveis repetidos não duplicam a leitura. Conferir leitura e navegação com leitor de tela. |
 | RV08 | Conferir professor e aluno em 320, 360, 390, 767, 768 e 1280 px e retrato/paisagem; redimensionar preserva rascunho, notas e submissão. Os cards de métricas encolhem sem impor largura mínima de 140 px ao contêiner estreito. Não alterar dados ou cálculos nesta correção visual. |
+
+## Responsividade: entrada da prova
+
+Escopo revisado pelo usuário para a etapa 11: somente a identificação antes de iniciar, com Mantine. O QR code foi transferido para o modal do professor, conforme RQ01 a RQ08. Entrada ainda não aplicada; componente e integração verificados por lint em memória e CSS compilado. Os critérios de tela cheia verificam o comportamento atual, sem afirmar suporte em todos os navegadores.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RE01 | Em 320, 360, 390, 767, 768 e 1280 px, apresentar painel de identificação em uma coluna, com no máximo 560 px, sem rolagem horizontal da página. Preservar controles desktop compactos; conferir orientação e teclado virtual. |
+| RE02 | Preservar título da avaliação, modo livre ou com Google e condições atuais de acesso. Visualizar ou preencher a entrada não inicia prova, temporizador, monitoramento ou gravações. |
+| RE03 | Com turmas cadastradas, exigir seleção e preservar o nome como valor. Sem turmas, exigir preenchimento manual. No modo livre, exigir identificação; nomes com menos de três caracteres após trim continuam rejeitados pela lógica existente. |
+| RE04 | Para login e restrito, mostrar acesso Google, identificação da conta e troca de conta; impedir início sem usuário autenticado. Login, logout, cancelamento e falhas mantêm os handlers existentes. A simples autenticação não inicia a prova. |
+| RE05 | A ação de iniciar mantém o submit existente, as validações, solicitação de tela cheia e passagem para prova. Redimensionar não perde nome ou turma nem reinstala os efeitos da página. Não introduzir hooks após retornos condicionais em Prova. |
+| RE06 | A entrada do aluno não apresenta QR code nem painel de compartilhamento; manter o QR exclusivamente no modal do professor. Não incluir respostas, gabarito ou rascunhos na identificação. |
+| RE07 | A entrada responsiva preserva nome e turma ao redimensionar e após atualizações de autenticação; estados continuam em Prova e não são duplicados no componente visual. |
+| RE08 | Conferir rótulos, foco, teclado, nomes e emails extensos, fonte móvel de 16 px e controles móveis de pelo menos 44 px. Na passagem para prova, preservar questão ativa, rascunho, alertas, envio e relatório anteriores. Testes automatizados apenas quando solicitados. |
+
+## Compartilhamento: QR code opcional no modal do professor
+
+Nova proposta em substituição ao QR na entrada do aluno. A biblioteca qrcode.react 4.2.0 já está instalada. JSX e CSS verificados em memória; aplicação e validação visual continuam pendentes. Mostrar QR code é estado local de visualização, inicialmente falso, fora dos dados enviados ao Firestore.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RQ01 | Ao abrir, Mostrar QR code está desmarcado. Marcar e desmarcar não grava no Firestore nem exige Salvar; fechar e reabrir restaura a opção desmarcada. Não incluir exibirQrCode nos dados de configuração persistidos. |
+| RQ02 | Sem QR manter size lg; com QR usar size 64rem respeitando a largura disponível. Desabilitar novamente restaura o tamanho padrão, sem remontar o modal ou limpar campos. |
+| RQ03 | A partir de 48em em desktop, QR ocupa uma coluna ao lado das configurações e do link. Campos mantêm largura utilizável e os controles seguem compactos; conferir 768, 1024 e 1280 px. |
+| RQ04 | Abaixo de 48em, apresentar configurações, QR e link nessa ordem vertical. QR se adapta à largura disponível, tem limite de 320 px e não causa rolagem horizontal. Manter modal em janela e todas as ações alcançáveis em retrato e paisagem. |
+| RQ05 | QR usa SVG preto em fundo branco com margem de quatro módulos; nome acessível identifica avaliação. Valor codificado é exatamente o link exibido e copiado, com origem atual e ID codificado no caminho; não incluir identidade, respostas ou rascunhos. Escanear abre identificação com as exigências da avaliação preservadas. |
+| RQ06 | Preservar cópia existente, confirmação de sucesso e orientação manual se a API rejeitar. Conferir canal de teste e produção sem fixar domínio; testar leitura por outro aparelho usando endereço alcançável, não localhost do computador. |
+| RQ07 | Durante gravação bloquear checkbox de QR junto com os demais campos; preservar C07 e C08, erro, rascunho, prevenção de envios repetidos e bloqueios de fechamento. Salvar as configurações originais não depende de exibir QR. |
+| RQ08 | Alternar QR com campos preenchidos e redimensionar preserva datas, modo de acesso, limites e flags. Conferir Cancelar, X, Escape quando permitido, validação numérica, foco e rolagem em 320, 360, 390, 767, 768 e 1280 px. Nenhum cenário é aprovado apenas pelo lint. |
 
 ## Orientações para implementar os testes
 

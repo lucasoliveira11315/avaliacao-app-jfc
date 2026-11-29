@@ -12,6 +12,8 @@ import {
     Text,
     TextInput
 } from '@mantine/core';
+import { QRCodeSVG } from 'qrcode.react';
+import classes from './ModalCompartilhar.module.css';
 
 const OPCOES_EXIBICAO = [
     ['embaralharQuestoes', 'Embaralhar a ordem das questões'],
@@ -38,8 +40,12 @@ export default function ModalCompartilhar({
     const [salvando, setSalvando] = useState(false);
     const [erro, setErro] = useState('');
     const [mensagemLink, setMensagemLink] = useState('');
+    const [exibirQrCode, setExibirQrCode] = useState(false);
 
-    const link = `${window.location.origin}/prova/${avaliacao.id}`;
+    const link = new URL(
+        `/prova/${encodeURIComponent(avaliacao.id)}`,
+        window.location.origin
+    ).href;
 
     const atualizarCampo = (campo, valor) => {
         setConfiguracao((atual) => ({
@@ -93,7 +99,8 @@ export default function ModalCompartilhar({
             opened
             onClose={fecharModal}
             title={`Configurações — ${avaliacao.nome}`}
-            size="lg"
+            size={exibirQrCode ? '64rem' : 'lg'}
+            classNames={{ title: classes.tituloModal }}
             centered
             withCloseButton={!salvando}
             closeOnEscape={!salvando}
@@ -105,98 +112,141 @@ export default function ModalCompartilhar({
                     style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
                 >
                     <Stack gap="md">
-                        <Radio.Group
-                            label="Como os alunos acessarão esta prova?"
-                            value={configuracao.modoAcesso}
-                            onChange={(valor) => atualizarCampo('modoAcesso', valor)}
+                        <div
+                            className={classes.layout}
+                            data-qr={exibirQrCode ? 'true' : undefined}
                         >
-                            <Stack gap="xs" mt="xs">
-                                <Radio value="livre" label="Acesso livre — identificação pelo nome" />
-                                <Radio value="restrito" label="Acesso com conta Google" />
+                            <Stack gap="md" className={classes.configuracoes}>
+                                <Radio.Group
+                                    label="Como os alunos acessarão esta prova?"
+                                    value={configuracao.modoAcesso}
+                                    onChange={(valor) => atualizarCampo('modoAcesso', valor)}
+                                >
+                                    <Stack gap="xs" mt="xs">
+                                        <Radio value="livre" label="Acesso livre — identificação pelo nome" />
+                                        <Radio value="restrito" label="Acesso com conta Google" />
+                                    </Stack>
+                                </Radio.Group>
+
+                                <Divider />
+
+                                <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                                    <TextInput
+                                        label="Tempo limite, em minutos"
+                                        description="0 = sem cronômetro"
+                                        type="number"
+                                        min={0}
+                                        max={300}
+                                        step={1}
+                                        required
+                                        value={configuracao.tempoLimite}
+                                        onChange={(evento) =>
+                                            atualizarCampo('tempoLimite', evento.currentTarget.value)
+                                        }
+                                    />
+
+                                    <TextInput
+                                        label="Limite de alertas"
+                                        description="Trocas de aba e saídas de tela"
+                                        type="number"
+                                        min={1}
+                                        max={20}
+                                        step={1}
+                                        required
+                                        value={configuracao.limiteAlertas}
+                                        onChange={(evento) =>
+                                            atualizarCampo('limiteAlertas', evento.currentTarget.value)
+                                        }
+                                    />
+                                </SimpleGrid>
+
+                                <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                                    <TextInput
+                                        label="Data e hora de início"
+                                        type="datetime-local"
+                                        value={configuracao.dataInicio}
+                                        onChange={(evento) =>
+                                            atualizarCampo('dataInicio', evento.currentTarget.value)
+                                        }
+                                    />
+
+                                    <TextInput
+                                        label="Data e hora de encerramento"
+                                        type="datetime-local"
+                                        value={configuracao.dataFim}
+                                        onChange={(evento) =>
+                                            atualizarCampo('dataFim', evento.currentTarget.value)
+                                        }
+                                    />
+                                </SimpleGrid>
+
+                                <Divider />
+
+                                {OPCOES_EXIBICAO.map(([campo, rotulo]) => (
+                                    <Checkbox
+                                        key={campo}
+                                        label={rotulo}
+                                        checked={configuracao[campo]}
+                                        onChange={(evento) =>
+                                            atualizarCampo(campo, evento.currentTarget.checked)
+                                        }
+                                    />
+                                ))}
+
+                                <Divider />
+
+                                <Checkbox
+                                    label="Mostrar QR code para compartilhar"
+                                    checked={exibirQrCode}
+                                    onChange={(evento) =>
+                                        setExibirQrCode(evento.currentTarget.checked)
+                                    }
+                                />
                             </Stack>
-                        </Radio.Group>
 
-                        <Divider />
+                            {exibirQrCode && (
+                                <aside
+                                    className={classes.qr}
+                                    aria-label="QR code da avaliação"
+                                >
+                                    <Text fw={700}>
+                                        Escaneie para abrir a prova
+                                    </Text>
 
-                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                            <TextInput
-                                label="Tempo limite, em minutos"
-                                description="0 = sem cronômetro"
-                                type="number"
-                                min={0}
-                                max={300}
-                                step={1}
-                                required
-                                value={configuracao.tempoLimite}
-                                onChange={(evento) =>
-                                    atualizarCampo('tempoLimite', evento.currentTarget.value)
-                                }
-                            />
+                                    <QRCodeSVG
+                                        value={link}
+                                        size={320}
+                                        level="M"
+                                        marginSize={4}
+                                        title={`Link da avaliação: ${avaliacao.nome}`}
+                                        role="img"
+                                        className={classes.imagemQr}
+                                    />
 
-                            <TextInput
-                                label="Limite de alertas"
-                                description="Trocas de aba e saídas de tela"
-                                type="number"
-                                min={1}
-                                max={20}
-                                step={1}
-                                required
-                                value={configuracao.limiteAlertas}
-                                onChange={(evento) =>
-                                    atualizarCampo('limiteAlertas', evento.currentTarget.value)
-                                }
-                            />
-                        </SimpleGrid>
+                                    <Text size="sm" c="dimmed">
+                                        Aponte a câmera do celular para acessar esta avaliação.
+                                    </Text>
+                                </aside>
+                            )}
 
-                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                            <TextInput
-                                label="Data e hora de início"
-                                type="datetime-local"
-                                value={configuracao.dataInicio}
-                                onChange={(evento) =>
-                                    atualizarCampo('dataInicio', evento.currentTarget.value)
-                                }
-                            />
+                            <Stack gap="md" className={classes.link}>
+                                <Divider />
 
-                            <TextInput
-                                label="Data e hora de encerramento"
-                                type="datetime-local"
-                                value={configuracao.dataFim}
-                                onChange={(evento) =>
-                                    atualizarCampo('dataFim', evento.currentTarget.value)
-                                }
-                            />
-                        </SimpleGrid>
+                                <TextInput label="Link da prova" value={link} readOnly />
 
-                        <Divider />
+                                <Group>
+                                    <Button type="button" variant="light" onClick={copiarLink} >
+                                        Copiar link
+                                    </Button>
+                                </Group>
 
-                        {OPCOES_EXIBICAO.map(([campo, rotulo]) => (
-                            <Checkbox
-                                key={campo}
-                                label={rotulo}
-                                checked={configuracao[campo]}
-                                onChange={(evento) =>
-                                    atualizarCampo(campo, evento.currentTarget.checked)
-                                }
-                            />
-                        ))}
-
-                        <Divider />
-
-                        <TextInput label="Link da prova" value={link} readOnly />
-
-                        <Group>
-                            <Button type="button" variant="light" onClick={copiarLink} >
-                                Copiar link
-                            </Button>
-                        </Group>
-
-                        {mensagemLink && (
-                            <Text size="sm" role="status">
-                                {mensagemLink}
-                            </Text>
-                        )}
-
+                                {mensagemLink && (
+                                    <Text size="sm" role="status">
+                                        {mensagemLink}
+                                    </Text>
+                                )}
+                            </Stack>
+                        </div>
                         {erro && (
                             <Alert color="red" title="Erro ao salvar" role="alert">
                                 {erro}
@@ -222,7 +272,7 @@ export default function ModalCompartilhar({
                         </Group>
                     </Stack>
                 </fieldset>
-            </form>
-        </Modal>
+            </form >
+        </Modal >
     );
 }
