@@ -21,6 +21,7 @@ import {
   contarImagensNoHtml,
   aplicarImagemNoEnunciado
 } from '../utils/pdfImagens';
+import classes from './Dashboard.module.css';
 
 const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
 
@@ -52,9 +53,9 @@ const BarraVinculoAvaliacao = memo(function BarraVinculoAvaliacao({
 
   return (
     <Alert color="green" variant="light" radius="md" title="📁 Vincular a uma Avaliação" mb="lg">
-      <Group gap="sm" mt="xs">
+      <Group gap="sm" mt="xs" className={classes.vinculo}>
         <TextInput
-          style={{ flex: 1 }}
+          className={classes.campoVinculo}
           value={avaliacaoVinculada ? avaliacaoVinculada.nome : nome}
           onChange={(e) => setNome(e.target.value)}
           placeholder="Ex: Avaliação de Funções - 1º Bimestre"
@@ -112,7 +113,7 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
 
   return (
     <Paper
-      p="md"
+      className={classes.questao}
       radius="md"
       withBorder
       bg="gray.0"
@@ -120,7 +121,14 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
     >
       {modoRecorteAtivo ? (
         <>
-          <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
+          <Group
+            justify="space-between"
+            align="center"
+            mb="sm"
+            wrap="wrap"
+            gap="xs"
+            className={classes.acoesQuestao}
+          >
             <Group gap="xs" align="center">
               <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
                 Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
@@ -147,7 +155,13 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
 
           {imagemPendente && (
             <Alert color="orange" variant="light" mb="sm">
-              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+              <Group
+                justify="space-between"
+                align="center"
+                wrap="wrap"
+                gap="xs"
+                className={classes.acoesQuestao}
+              >
                 <Text size="sm">
                   ⚠️ A IA identificou uma figura nesta questão, mas não foi possível recortá-la automaticamente. Use o botão ao lado para recortar direto do PDF ou cole (Ctrl+V) no editor.
                 </Text>
@@ -176,7 +190,14 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
         </>
       ) : (
         <>
-          <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
+          <Group
+            justify="space-between"
+            align="center"
+            mb="sm"
+            wrap="wrap"
+            gap="xs"
+            className={classes.acoesQuestao}
+          >
             <Group gap="xs" align="center">
               <Text fw={700} c={questao.esFormularioManual ? 'indigo' : undefined}>
                 Questão {numeroQuestao} {questao.esFormularioManual ? '(Inserção Manual)' : ''}
@@ -203,7 +224,13 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
 
           {imagemPendente && (
             <Alert color="red" variant="filled" mb="sm">
-              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+              <Group
+                justify="space-between"
+                align="center"
+                wrap="wrap"
+                gap="xs"
+                className={classes.acoesQuestao}
+              >
                 <Text size="sm" c="white">
                   ⚠️ A IA encontrou uma imagem! Substitua a marcação "[COLE A IMAGEM AQUI]" colando (Ctrl+V) no editor ou recortando direto do PDF.
                 </Text>
@@ -653,12 +680,17 @@ function Dashboard() {
   };
 
   return (
-    <Container size="lg" py="xl">
-      <Group justify="space-between" align="center" mb="lg">
+    <Container size="lg" className={classes.pagina}>
+      <Group
+        justify="space-between"
+        align="center"
+        mb="lg"
+        className={classes.cabecalho}
+      >
         <Title order={1} size="h2" c="indigo.9">Painel do Professor</Title>
 
         {usuario && (
-          <Group gap="xs">
+          <Group gap="xs" className={classes.navegacao}>
             {isAdmin && (
               <Button color="grape" onClick={() => navigate('/gerenciar-acessos')}>
                 🔑 Liberar Acessos
@@ -682,7 +714,12 @@ function Dashboard() {
       </Text>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-        <Paper p="xl" radius="md" withBorder bg="indigo.0">
+        <Paper
+          radius="md"
+          withBorder
+          bg="indigo.0"
+          className={`${classes.painel} ${classes.painelIA}`}
+        >
           <Title order={2} size="h4" mb="md" c="indigo.9">🤖 Importar Prova (PDF)</Title>
 
           <Stack gap="md">
@@ -749,7 +786,12 @@ function Dashboard() {
           </Stack>
         </Paper>
 
-        <Paper p="xl" radius="md" withBorder bg="gray.0">
+        <Paper
+          radius="md"
+          withBorder
+          bg="gray.0"
+          className={classes.painel}
+        >
           <FormularioQuestao
             professorId={usuario.uid}
           />
@@ -757,7 +799,13 @@ function Dashboard() {
       </SimpleGrid>
 
       {questoesExtraidas.length > 0 && (
-        <Paper mt="xl" p="xl" radius="md" withBorder bg="white">
+        <Paper
+          mt="xl"
+          radius="md"
+          withBorder
+          bg="white"
+          className={classes.painel}
+        >
           <BarraVinculoAvaliacao
             key={nomeSugeridoPdf}
             nomeSugerido={nomeSugeridoPdf}
@@ -774,7 +822,7 @@ function Dashboard() {
             </Button>
           </Group>
 
-          <Stack gap="lg">
+          <Stack gap="lg" className={classes.listaRevisao}>
             {questoesExtraidas.map((q, indexQuestao) => (
               <CardQuestaoRevisao
                 key={q.id}
@@ -794,7 +842,14 @@ function Dashboard() {
             ))}
           </Stack>
 
-          <Button color="indigo" fullWidth size="md" mt="xl" onClick={salvarLoteNoBanco}>
+          <Button
+            color="indigo"
+            fullWidth
+            size="md"
+            mt="xl"
+            onClick={salvarLoteNoBanco}
+            className={classes.salvarLote}
+          >
             💾 Salvar Todas as Restantes de Uma Vez
           </Button>
         </Paper>

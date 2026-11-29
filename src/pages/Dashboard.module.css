@@ -1,0 +1,103 @@
+.pagina {
+  min-width: 0;
+  padding-block: var(--mantine-spacing-xl);
+  overflow-wrap: anywhere;
+}
+
+.painel {
+  min-width: 0;
+  padding: var(--mantine-spacing-xl);
+}
+
+.questao {
+  min-width: 0;
+  padding: var(--mantine-spacing-md);
+}
+
+.cabecalho,
+.navegacao,
+.cabecalhoRevisao,
+.acoesQuestao,
+.vinculo,
+.listaRevisao {
+  min-width: 0;
+}
+
+.campoVinculo {
+  flex: 1;
+  min-width: 0;
+}
+
+.pagina :global(.mantine-Alert-body) {
+  min-width: 0;
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .pagina {
+    padding: var(--app-page-padding);
+  }
+
+  .painel,
+  .questao {
+    padding: 12px;
+  }
+
+  .pagina .cabecalho,
+  .pagina .cabecalhoRevisao,
+  .pagina .acoesQuestao,
+  .pagina .vinculo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pagina .navegacao {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .campoVinculo {
+    flex: none;
+    width: 100%;
+  }
+
+  .painelIA :global(.mantine-Input-input),
+  .vinculo :global(.mantine-Input-input) {
+    min-height: 40px;
+    font-size: 1rem;
+  }
+
+  .navegacao > button,
+  .cabecalhoRevisao > button,
+  .acoesQuestao > button,
+  .vinculo > button,
+  .painelIA :global(.mantine-Button-root),
+  .salvarLote {
+    max-width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding-block: 8px;
+  }
+
+  .navegacao :global(.mantine-Button-label),
+  .cabecalhoRevisao :global(.mantine-Button-label),
+  .acoesQuestao :global(.mantine-Button-label),
+  .vinculo :global(.mantine-Button-label),
+  .painelIA :global(.mantine-Button-label),
+  .salvarLote :global(.mantine-Button-label) {
+    white-space: normal;
+  }
+
+  .acoesQuestao > button {
+    width: 100%;
+  }
+
+  .cabecalhoRevisao > button {
+    align-self: flex-end;
+  }
+
+  .listaRevisao {
+    gap: 12px;
+  }
+}
