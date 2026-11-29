@@ -21,6 +21,56 @@ function ResultadosProfessor() {
   const [notasDiscursivas, setNotasDiscursivas] = useState({});
 
   useEffect(() => {
+    const carregarDados = async () => {
+      try {
+        setCarregando(true);
+
+        const docRef = doc(db, "avaliacoes", id);
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+          setAvaliacao({ id: docSnap.id, ...docSnap.data() });
+        }
+
+        const qQuestoes = query(collection(db, "questoes"), where("avaliacaoId", "==", id));
+        const snapQuestoes = await getDocs(qQuestoes);
+        const listaQuestoes = [];
+        snapQuestoes.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
+
+        listaQuestoes.sort((a, b) => {
+          const tA = a.dataCriacao?.toMillis ? a.dataCriacao.toMillis() : new Date(a.dataCriacao || 0).getTime();
+          const tB = b.dataCriacao?.toMillis ? b.dataCriacao.toMillis() : new Date(b.dataCriacao || 0).getTime();
+          return tA - tB;
+        });
+
+        setQuestoes(listaQuestoes);
+
+        const qSubmissoes = query(collection(db, "submissoes"), where("avaliacaoId", "==", id));
+        const snapSubmissoes = await getDocs(qSubmissoes);
+        const listaSubmissoes = [];
+
+        snapSubmissoes.forEach((d) => {
+          const data = d.data();
+          const dataMs = data.dataEnvio?.toMillis ? data.dataEnvio.toMillis() : new Date(data.dataEnvio).getTime();
+
+          listaSubmissoes.push({
+            id: d.id,
+            ...data,
+            dataEnvioMs: dataMs,
+            dataEnvioFormatada: data.dataEnvio?.toDate
+              ? data.dataEnvio.toDate().toLocaleString('pt-BR')
+              : new Date(data.dataEnvio).toLocaleString('pt-BR')
+          });
+        });
+
+        listaSubmissoes.sort((a, b) => b.dataEnvioMs - a.dataEnvioMs);
+        setSubmissoes(listaSubmissoes);
+
+      } catch (err) {
+        console.error("Erro ao carregar resultados:", err);
+      } finally {
+        setCarregando(false);
+      }
+    };
     const cancelar = onAuthStateChanged(auth, (user) => {
       if (!user) {
         navigate('/');
@@ -31,56 +81,7 @@ function ResultadosProfessor() {
     return () => cancelar();
   }, [id, navigate]);
 
-  const carregarDados = async () => {
-    try {
-      setCarregando(true);
 
-      const docRef = doc(db, "avaliacoes", id);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        setAvaliacao({ id: docSnap.id, ...docSnap.data() });
-      }
-
-      const qQuestoes = query(collection(db, "questoes"), where("avaliacaoId", "==", id));
-      const snapQuestoes = await getDocs(qQuestoes);
-      const listaQuestoes = [];
-      snapQuestoes.forEach((d) => listaQuestoes.push({ id: d.id, ...d.data() }));
-
-      listaQuestoes.sort((a, b) => {
-        const tA = a.dataCriacao?.toMillis ? a.dataCriacao.toMillis() : new Date(a.dataCriacao || 0).getTime();
-        const tB = b.dataCriacao?.toMillis ? b.dataCriacao.toMillis() : new Date(b.dataCriacao || 0).getTime();
-        return tA - tB;
-      });
-
-      setQuestoes(listaQuestoes);
-
-      const qSubmissoes = query(collection(db, "submissoes"), where("avaliacaoId", "==", id));
-      const snapSubmissoes = await getDocs(qSubmissoes);
-      const listaSubmissoes = [];
-
-      snapSubmissoes.forEach((d) => {
-        const data = d.data();
-        const dataMs = data.dataEnvio?.toMillis ? data.dataEnvio.toMillis() : new Date(data.dataEnvio).getTime();
-
-        listaSubmissoes.push({
-          id: d.id,
-          ...data,
-          dataEnvioMs: dataMs,
-          dataEnvioFormatada: data.dataEnvio?.toDate
-            ? data.dataEnvio.toDate().toLocaleString('pt-BR')
-            : new Date(data.dataEnvio).toLocaleString('pt-BR')
-        });
-      });
-
-      listaSubmissoes.sort((a, b) => b.dataEnvioMs - a.dataEnvioMs);
-      setSubmissoes(listaSubmissoes);
-
-    } catch (err) {
-      console.error("Erro ao carregar resultados:", err);
-    } finally {
-      setCarregando(false);
-    }
-  };
 
   const exportarCSVTurma = () => {
     if (submissoesFiltradas.length === 0) {
@@ -182,7 +183,7 @@ function ResultadosProfessor() {
     questoes.forEach((q) => {
       const resp = submissao.respostas?.[q.id];
       if (q.tipo === 'discursiva') {
-        const notaDisc = notasDiscursivas[q.id] !== undefined ? notasDiscursivas[q.id] : submissao.notasDiscursivas?.[q.id];
+        const notaDisc = submissao.notasDiscursivas?.[q.id];
         if (notaDisc === 1) acertosCalculados++;
       } else if (resp === q.respostaCorreta) {
         acertosCalculados++;
@@ -217,10 +218,10 @@ function ResultadosProfessor() {
       const isDiscursiva = q.tipo === 'discursiva';
 
       let gabaritoOuEspelho = isDiscursiva ? (q.espelhoResposta || 'Correção manual') : q.respostaCorreta;
-      let resultadoText = '';
+      let resultadoText;
 
       if (isDiscursiva) {
-        const notaDisc = notasDiscursivas[q.id] !== undefined ? notasDiscursivas[q.id] : submissao.notasDiscursivas?.[q.id];
+        const notaDisc = submissao.notasDiscursivas?.[q.id];
         if (notaDisc === undefined) {
           resultadoText = 'Pendente';
         } else {
@@ -287,7 +288,9 @@ function ResultadosProfessor() {
         notasDiscursivas: notasDiscursivas,
         nota: notaFinal,
         acertos: acertosContados,
-        statusCorrecao: 'corrigido'
+        statusCorrecao: questoes.some(
+          (q) => q.tipo === 'discursiva' && notasDiscursivas[q.id] == null
+        ) ? 'pendente' : 'corrigido'
       };
 
       await updateDoc(doc(db, "submissoes", submissaoSelecionada.id), dadosAtualizados);

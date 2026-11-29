@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: todos os 184 cenários abaixo estão pendentes. As etapas 1 a 5 da responsividade e suas correções estão presentes no código; o usuário autorizou prosseguir após sua validação manual. A etapa 6 está proposta para o Dashboard, preservando tamanhos e disposição desktop, adaptando cabeçalho, painéis e revisão no celular. A compilação e o lint em memória não representam aplicação da proposta nem aprovação visual de seus cenários.
+Situação da automação: execução dos 208 cenários abaixo pendente de registro. As etapas de responsividade 1 a 7 foram aplicadas e o usuário autorizou prosseguir após validações manuais. Gerenciamento de acessos ficou por último. Resultados e relatório compartilhado estão em revisão: a primeira correção funcional foi relatada como funcionando; a adaptação das tabelas móveis está proposta, com validação visual pendente. Lint e compilação do CSS em memória não equivalem a testes de comportamento.
 
 ## ModalCompartilhar
 
@@ -319,7 +319,7 @@ Os critérios RM descrevem a quinta etapa, presente no código, com autorizaçã
 
 ## Responsividade: Dashboard
 
-Os critérios RD descrevem a proposta da sexta etapa. A aplicação pelo usuário e a validação visual continuam pendentes; o lint e a compilação do CSS em memória não validam o comportamento no navegador.
+Os critérios RD descrevem a sexta etapa, aplicada no código e seguida de autorização do usuário para prosseguir. A automação permanece pendente; o lint e a compilação do CSS em memória não validam o comportamento no navegador.
 
 | ID | Comportamento esperado |
 | --- | --- |
@@ -331,6 +331,51 @@ Os critérios RD descrevem a proposta da sexta etapa. A aplicação pelo usuári
 | RD06 | Nos dois modos de recorte, identificação e ações dos cards se organizam em coluna no celular; os quatro caminhos de botão de recorte mantêm rótulos completos, altura mínima de 40 px e abertura da questão/página correta. Conferir avisos de imagem pendente e já inserida, questões manuais e páginas múltiplas. No desktop, preservar organização compacta existente. |
 | RD07 | No celular, o título da revisão quebra, Cancelar Tudo permanece alcançável, lista usa gap de 12 px e o botão Salvar Todas permite quebra de rótulo sem corte. Preservar adição abaixo, exclusão, salvamento individual, salvamento em lote e suas validações; não perder edições guardadas nas refs ao redimensionar nem remontar os formulários. Preservar conteúdo e estado após falha de gravação e a limpeza já existente após sucesso. |
 | RD08 | Conferir 320, 360, 390, 767, 768, 991, 992 e 1280 px, retrato/paisagem, fonte ampliada, teclado virtual e conteúdo rico nos formulários. Comparar visualmente o desktop antes/depois, inclusive as duas colunas. O CSS do Dashboard não introduz contain ou container queries nos ancestrais do SunEditor e não modifica o modal de recorte, que pertence à etapa 12. Na futura automação, simular a IA e usar emuladores para gravações. |
+
+## Responsividade: Turmas
+
+Critérios recuperados das orientações anteriores. O usuário relatou funcionamento antes de prosseguir; a execução automatizada permanece pendente.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RT01 | Preservar no desktop painel de 800 px, padding externo de 20 px e interno de 30 px, controles compactos, cabeçalho e formulário em linha. |
+| RT02 | Abaixo de 48em, usar app-page-padding na página e 12 px no painel e itens; empilhar cabeçalho e formulário, alinhar Voltar no início e usar largura disponível para Criar. Resize preserva rascunho. |
+| RT03 | Campo Nome da turma tem nome acessível, fonte móvel de 16 px e altura mínima de 44 px; botão móvel tem pelo menos 40 px. Enter mantém a criação e nomes vazios após trim são rejeitados. |
+| RT04 | Nomes extensos quebram sem deslocar Excluir; identificar a turma no nome acessível da remoção. Muitos itens não criam rolagem horizontal nem outra área vertical interna. |
+| RT05 | Carregamento tem status acessível; lista vazia usa padding desktop de 40 px e móvel de 24 px vertical e 12 px horizontal. Navegação permanece alcançável. |
+| RT06 | Declarar o carregamento dentro do efeito antes da assinatura de autenticação; consultar pelo uid, limpar assinatura e preservar navegação para /banco. Resize não consulta novamente. |
+| RT07 | Nos emuladores, criar com nome após trim, professorId e data; atualizar lista e limpar campo apenas após sucesso. Cancelar exclusão preserva dados; falhas de criação preservam rascunho e falhas de exclusão preservam item com feedback. |
+| RT08 | Conferir 320, 360, 390, 767, 768 e 1280 px, orientação, fonte ampliada, teclado e foco. CSS de Turmas não modifica outras páginas. |
+
+## Relatórios: consistência dos dados
+
+O usuário informou funcionamento após a primeira correção funcional. RR06 e RR07 continuam como trabalho pendente de alinhamento dos dados; RR08 inclui verificações visuais ainda em andamento. Nenhum cenário é aprovado automaticamente por esse relato.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RR01 | Em três objetivas com duas certas e uma errada e uma discursiva totalmente correta, mostrar três acertos e um erro. Preservar a nota salva no resumo. |
+| RR02 | Respostas objetivas ausentes aparecem como Em branco no resumo por questão e no detalhe; não contam como acertos ou erros respondidos. Discursivas parcialmente corretas têm pontuação proporcional, sem contar como totalmente corretas ou totalmente erradas. |
+| RR03 | Discursiva sem nota aparece pendente e sem seleção implícita de zero; zero explícito aparece corrigido. Professor e aluno mostram o mesmo percentual salvo; a nota permanece parcial enquanto há correções pendentes. |
+| RR04 | Resumo e CSV correspondem aos dados salvos; alterações locais têm aviso. Exportar outra submissão não utiliza o rascunho da aberta; conferir CSV geral, individual e após salvar. |
+| RR05 | Correção incompleta mantém status pendente; todas as notas informadas, inclusive zero, permitem status corrigido. Preservar cálculo proporcional, atualização local após sucesso e dados após falha. |
+| RR06 | Pendente: aluno e professor devem consultar os mesmos dados persistidos da submissão, inclusive após correção manual. Respeitar a configuração de não exibir gabarito ao aluno. |
+| RR07 | Pendente: verificar correspondência de IDs, ordem e letras das questões e alternativas, inclusive mais de oito opções. Definir preservação histórica antes de afirmar equivalência após editar ou remover questões. |
+| RR08 | Conferir listagem de resultados e relatórios individuais em 320, 360, 390 e 1280 px; preservar desktop compacto, conteúdo rico e exportação de textos extensos. Impressão usa dados salvos identificando rascunhos e omite controles. |
+
+## Responsividade: tabelas e alinhamento do relatório
+
+Correção proposta para a rolagem horizontal e os desalinhamentos relatados pelo usuário. JSX e CSS foram verificados em memória; aplicação e validação visual pelo usuário permanecem pendentes. As verificações cobrem o componente compartilhado pelo professor e pelo aluno.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RV01 | Abaixo de 48em em tela, cada questão vira um bloco vertical com Questão, Tipo, Sua Resposta ou Resposta do Aluno, Gabarito / Esperado e Resultado. Nenhum campo é removido para acomodar a largura. |
+| RV02 | Respostas e espelhos extensos quebram linhas e palavras sem reticências nem rolagem horizontal nas tabelas móveis, incluindo 320 px com o padding dos pais. Conferir discursivas e questões sem resposta. |
+| RV03 | Usar a mesma transformação na tabela de monitoramento, preservando número, horário, tipo e detalhes de cada evento, inclusive textos longos e muitos alertas. |
+| RV04 | No desktop preservar tabela, cores, tipografia e ações compactas. Na impressão manter tabela e permitir quebra do texto abreviado, omitir controles e verificar paginação e cabeçalhos. |
+| RV05 | Cabeçalhos de questões se organizam em coluna no celular; letra e conteúdo das alternativas permanecem alinhados, com Gabarito ou Resposta do Aluno/Sua escolha na linha seguinte do conteúdo. Fórmulas e tabelas HTML mantêm rolagem local prevista em RC04 e RC05. |
+| RV06 | Cabeçalho do professor empilha identificação e ações no celular, sem perder botões ou rótulos. Campo de correção fica contido, abaixo do rótulo, com fonte de 16 px e altura mínima de 40 px; não alterar opções, valores e salvamento. |
+| RV07 | Manter cabeçalhos de coluna acessíveis mesmo quando visualmente ocultos no celular, papéis de tabela, grupos, linhas e células; rótulos visíveis repetidos não duplicam a leitura. Conferir leitura e navegação com leitor de tela. |
+| RV08 | Conferir professor e aluno em 320, 360, 390, 767, 768 e 1280 px e retrato/paisagem; redimensionar preserva rascunho, notas e submissão. Os cards de métricas encolhem sem impor largura mínima de 140 px ao contêiner estreito. Não alterar dados ou cálculos nesta correção visual. |
 
 ## Orientações para implementar os testes
 

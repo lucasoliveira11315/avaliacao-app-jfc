@@ -1,0 +1,195 @@
+.raiz {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.raiz > * {
+  min-width: 0;
+}
+
+.areaTabela {
+  min-width: 0;
+  margin-bottom: 30px;
+  overflow-x: auto;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+
+.celula {
+  padding: 10px;
+  vertical-align: top;
+}
+
+.rotulo {
+  display: none;
+}
+
+.valor,
+.valorAbreviado {
+  display: block;
+  min-width: 0;
+}
+
+.valorAbreviado {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cabecalhoQuestao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.alternativa {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.selo {
+  margin-left: auto;
+}
+
+.correcao {
+  align-items: center;
+}
+
+.correcao select {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+}
+
+@media screen and (max-width: 47.999em) {
+  .areaTabela {
+    overflow: visible;
+  }
+
+  .tabela {
+    display: block;
+  }
+
+  .tabela thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tabela tbody {
+    display: grid;
+    gap: 12px;
+  }
+
+  .tabela tbody tr {
+    display: grid;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+  }
+
+  .celula {
+    display: block;
+    min-width: 0;
+    padding: 8px 0;
+  }
+
+  .rotulo {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: bold;
+    color: #475569;
+  }
+
+  .valor,
+  .valorAbreviado {
+    max-width: none;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .cabecalhoProfessor {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .cabecalhoProfessor > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .acoes {
+    width: 100%;
+  }
+
+  .acoes > button {
+    flex: 1 1 100px;
+    min-width: 0;
+    min-height: 40px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cabecalhoQuestao {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .alternativa {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .selo {
+    grid-column: 2;
+    margin-left: 0;
+  }
+
+  .correcao {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .correcao select {
+    width: 100%;
+    min-height: 40px;
+    font-size: 16px;
+  }
+}
+
+@media print {
+  .areaTabela {
+    overflow: visible;
+  }
+
+  .valorAbreviado {
+    max-width: none;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .raiz :global(.no-print),
+  .raiz :global(.btn-no-print) {
+    display: none !important;
+  }
+}

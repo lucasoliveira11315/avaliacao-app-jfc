@@ -1,0 +1,169 @@
+.pagina {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 20px;
+  background-color: #f8fafc;
+  font-family: sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.painel {
+  max-width: 800px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 30px;
+  background-color: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.cabecalho > div {
+  min-width: 0;
+}
+
+.titulo {
+  margin: 0;
+  color: #1e293b;
+  font-size: 22px;
+}
+
+.descricao {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.botao {
+  flex-shrink: 0;
+  max-width: 100%;
+  border: none;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.voltar {
+  padding: 10px 18px;
+  background-color: #e2e8f0;
+  color: #334155;
+}
+
+.formulario {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 30px;
+}
+
+.campo {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.cadastrar {
+  padding: 12px 24px;
+  background-color: #4f46e5;
+  color: white;
+  font-size: 15px;
+}
+
+.mensagem {
+  color: #64748b;
+}
+
+.vazio {
+  padding: 40px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background-color: #f8fafc;
+  text-align: center;
+}
+
+.vazio p {
+  margin: 0;
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.turma {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background-color: #f8fafc;
+}
+
+.nomeTurma {
+  flex: 1;
+  min-width: 0;
+  color: #1e293b;
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.excluir {
+  padding: 6px 12px;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  background-color: #fee2e2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .pagina {
+    padding: var(--app-page-padding);
+  }
+
+  .painel {
+    padding: 12px;
+  }
+
+  .cabecalho,
+  .formulario {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .voltar {
+    align-self: flex-start;
+  }
+
+  .botao {
+    min-height: 40px;
+  }
+
+  .campo {
+    flex: none;
+    width: 100%;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .turma {
+    padding: 12px;
+  }
+
+  .vazio {
+    padding: 24px 12px;
+  }
+}
