@@ -1,0 +1,49 @@
+.formulario {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.campos {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.acoes button {
+  min-height: 44px;
+  height: auto;
+  padding-block: 10px;
+}
+
+.acoes :global(.mantine-Button-label) {
+  white-space: normal;
+}
+
+@container (width < 22rem) {
+  .grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .formulario :global(.mantine-Input-input) {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+}
+
+.seletorModo :global(.mantine-SegmentedControl-label) {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  padding: 8px 6px;
+}

@@ -4,7 +4,7 @@ import { signOut } from 'firebase/auth';
 import { collection, addDoc, doc, writeBatch } from 'firebase/firestore';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { listarModelosIA, gerarConteudoIA } from '../services/iaService';
-import { Container, Title, Text, Button, Group, Paper, SimpleGrid, Select, FileInput, TextInput, Alert, Stack, Checkbox, Badge } from '@mantine/core';
+import { Container, Title, Text, Button, Group, Paper, Select, FileInput, TextInput, Alert, Stack, Checkbox, Badge } from '@mantine/core';
 import { IconCrop } from '@tabler/icons-react';
 import FormularioQuestao from '../components/FormularioQuestao';
 import ModalRecortePdf from '../components/ModalRecortePdf';
@@ -21,7 +21,7 @@ import {
   contarImagensNoHtml,
   aplicarImagemNoEnunciado
 } from '../utils/pdfImagens';
-import ModalGerarQuestoesIA from '../components/ModalGerarQuestoesIA';
+import FormularioGeracaoIA from '../components/FormularioGeracaoIA';
 import classes from './Dashboard.module.css';
 
 // ============================================================================
@@ -280,7 +280,7 @@ function Dashboard() {
   const navigate = useNavigate();
 
   // Estados da IA
-  const [modalGeracaoAberto, setModalGeracaoAberto] = useState(false);
+  const [processandoGeracao, setProcessandoGeracao] = useState(false);
   const [arquivoPdf, setArquivoPdf] = useState(null);
   const [statusIA, setStatusIA] = useState('');
   const [processandoIA, setProcessandoIA] = useState(false);
@@ -347,7 +347,7 @@ function Dashboard() {
   };
 
   const processarComIA = async () => {
-    if (!arquivoPdf || !modeloSelecionado || processandoIA) return;
+    if (!arquivoPdf || !modeloSelecionado || processandoIA || processandoGeracao) return;
     setProcessandoIA(true);
     const usarRecorteImagens = extrairImagensIA;
     setModoRecorteAtivo(usarRecorteImagens);
@@ -534,7 +534,7 @@ function Dashboard() {
     }
   };
   const receberQuestoesGeradas = (novasQuestoes, nomeSugerido) => {
-    if (questoesExtraidas.length === 0) {
+    if (questoesExtraidasRef.current.length === 0) {
       edicoesQuestoesRef.current = {};
       setAvaliacaoVinculada(null);
       setNomeSugeridoPdf(nomeSugerido);
@@ -728,7 +728,7 @@ function Dashboard() {
   };
 
   return (
-    <Container size="lg" className={classes.pagina}>
+    <Container size={1440} className={classes.pagina}>
       <Group
         justify="space-between"
         align="center"
@@ -761,7 +761,7 @@ function Dashboard() {
         Olá, <strong>{usuario?.displayName || usuario?.email}</strong>.
       </Text>
 
-      <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="lg">
+      <div className={classes.gradeCriacao}>
         <Paper
           radius="md"
           withBorder
@@ -776,7 +776,7 @@ function Dashboard() {
               placeholder="Clique para selecionar o arquivo PDF"
               accept="application/pdf"
               value={arquivoPdf}
-              disabled={processandoIA}
+              disabled={processandoIA || processandoGeracao}
               onChange={(file) => {
                 if (file) {
                   setArquivoPdf(file);
@@ -796,11 +796,11 @@ function Dashboard() {
               data={modelosDisponiveis.map((m) => ({ value: m, label: m }))}
               value={modeloSelecionado}
               onChange={(val) => setModeloSelecionado(val || '')}
-              disabled={carregandoModelos || processandoIA}
+              disabled={carregandoModelos || processandoIA || processandoGeracao}
             />
 
             <Checkbox
-              disabled={processandoIA}
+              disabled={processandoIA || processandoGeracao}
               label="Extrair fórmulas matemáticas em LaTeX (KaTeX)"
               description="Se desmarcado, converte expressões para texto puro limpo (ex: P(d) = 2d + 5)"
               checked={usarLatexIA}
@@ -827,7 +827,7 @@ function Dashboard() {
               color="indigo"
               fullWidth
               onClick={processarComIA}
-              disabled={!arquivoPdf || !modeloSelecionado || processandoIA}
+              disabled={!arquivoPdf || !modeloSelecionado || processandoIA || processandoGeracao}
               loading={processandoIA}
             >
               {processandoIA ? 'Processando...' : 'Extrair com IA'}
@@ -843,25 +843,18 @@ function Dashboard() {
           bg="grape.0"
           className={`${classes.painel} ${classes.painelIA}`}
         >
-          <Stack gap="sm">
-            <Title order={2} size="h4" c="grape.9">
-              ✨ Criar com IA
-            </Title>
+          <Title order={2} size="h4" c="grape.9" mb="md">
+            ✨ Criar com IA
+          </Title>
 
-            <Text size="sm" c="dimmed">
-              Defina o conteúdo e gere questões inéditas para revisar.
-              Você também pode copiar o prompt e usar outra IA.
-            </Text>
-
-            <Button
-              color="grape"
-              fullWidth
-              disabled={processandoIA}
-              onClick={() => setModalGeracaoAberto(true)}
-            >
-              Configurar questões
-            </Button>
-          </Stack>
+          <FormularioGeracaoIA
+            modelos={modelosDisponiveis}
+            modelo={modeloSelecionado}
+            onModeloChange={setModeloSelecionado}
+            onReceberQuestoes={receberQuestoesGeradas}
+            bloqueado={processandoIA}
+            onProcessandoChange={setProcessandoGeracao}
+          />
         </Paper>
         <Paper
           radius="md"
@@ -873,15 +866,7 @@ function Dashboard() {
             professorId={usuario.uid}
           />
         </Paper>
-      </SimpleGrid>
-      <ModalGerarQuestoesIA
-        opened={modalGeracaoAberto}
-        onClose={() => setModalGeracaoAberto(false)}
-        modelos={modelosDisponiveis}
-        modelo={modeloSelecionado}
-        onModeloChange={setModeloSelecionado}
-        onReceberQuestoes={receberQuestoesGeradas}
-      />
+      </div>
 
       {questoesExtraidas.length > 0 && (
         <Paper
