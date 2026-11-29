@@ -34,14 +34,26 @@ export async function listarModelosIA() {
   )];
 }
 
-export async function gerarConteudoIA({ model, contents, config }) {
+export async function gerarConteudoIA({
+  model,
+  contents,
+  config,
+  onStatus,
+  validarResposta
+}) {
   verificarConfiguracao();
 
   const modelos = await listarModelosIA();
+  const indiceInicial = modelos.indexOf(model);
 
-  if (!modelos.includes(model)) {
+  if (indiceInicial === -1) {
     throw new Error('Selecione um modelo configurado para AI Logic.');
   }
+
+  const ordem = [
+    ...modelos.slice(indiceInicial),
+    ...modelos.slice(0, indiceInicial)
+  ];
 
   if (!instanciaIA) {
     instanciaIA = getAI(app, {
@@ -50,11 +62,37 @@ export async function gerarConteudoIA({ model, contents, config }) {
     });
   }
 
-  const modelo = getGenerativeModel(instanciaIA, {
-    model,
-    generationConfig: config
-  });
+  for (let indice = 0; indice < ordem.length; indice++) {
+    const nomeModelo = ordem[indice];
+    const mensagem = indice === 0
+      ? `Utilizando ${nomeModelo}... (Aguarde)`
+      : `${ordem[indice - 1]} falhou. Utilizando ${nomeModelo}... (Aguarde)`;
 
-  const resultado = await modelo.generateContent(contents);
-  return { text: resultado.response.text() };
+    onStatus?.(mensagem);
+
+    try {
+      const modelo = getGenerativeModel(instanciaIA, {
+        model: nomeModelo,
+        generationConfig: config
+      });
+
+      const resultado = await modelo.generateContent(contents);
+      const text = resultado.response.text();
+
+      if (!text.trim()) {
+        throw new Error('O modelo retornou uma resposta vazia.');
+      }
+
+      const dados = validarResposta ? await validarResposta(text) : undefined;
+
+      return { text, model: nomeModelo, dados };
+    } catch (erro) {
+      console.warn(`Falha ao utilizar ${nomeModelo}:`, erro);
+    }
+  }
+
+  throw new Error(
+    `${ordem[ordem.length - 1]} falhou. ` +
+    `Todos os ${ordem.length} modelos falharam. Consulte o console para detalhes.`
+  );
 }

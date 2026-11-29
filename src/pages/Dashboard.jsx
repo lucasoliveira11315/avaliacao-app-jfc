@@ -277,6 +277,7 @@ function Dashboard() {
   // Estados da IA
   const [arquivoPdf, setArquivoPdf] = useState(null);
   const [statusIA, setStatusIA] = useState('');
+  const [processandoIA, setProcessandoIA] = useState(false);
   const [questoesExtraidas, setQuestoesExtraidas] = useState([]);
   const [usarLatexIA, setUsarLatexIA] = useState(false);
   const [extrairImagensIA, setExtrairImagensIA] = useState(false);
@@ -340,10 +341,11 @@ function Dashboard() {
   };
 
   const processarComIA = async () => {
-    if (!arquivoPdf || !modeloSelecionado) return;
+    if (!arquivoPdf || !modeloSelecionado || processandoIA) return;
+    setProcessandoIA(true);
     const usarRecorteImagens = extrairImagensIA;
     setModoRecorteAtivo(usarRecorteImagens);
-    setStatusIA(`Analisando estrutura do PDF e enviando para ${modeloSelecionado}... (Aguarde)`);
+    setStatusIA('Analisando estrutura do PDF... (Aguarde)');
     setQuestoesExtraidas([]);
     edicoesQuestoesRef.current = {};
 
@@ -461,23 +463,41 @@ function Dashboard() {
            Retorne APENAS um array JSON válido seguindo esta estrutura (os 2 itens abaixo são apenas exemplos de formato):
            ${formatoJsonEsperado}`
         ],
-        config: { responseMimeType: 'application/json' }
+        config: { responseMimeType: 'application/json' },
+        onStatus: setStatusIA,
+        validarResposta: (texto) => {
+          const textoLimpo = texto
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/\s*```$/i, '')
+            .trim();
+          const jsonBruto = JSON.parse(textoLimpo);
+          const listaBruta = Array.isArray(jsonBruto)
+            ? jsonBruto
+            : jsonBruto?.questoes;
+
+          if (!Array.isArray(listaBruta) || listaBruta.length === 0) {
+            throw new Error('O modelo não retornou questões válidas.');
+          }
+
+          const questoes = ordenarQuestoesExtraidas(
+            listaBruta.map((q) => processarQuestaoExtraidaIA(q, usarLatexIA))
+          );
+
+          if (questoes.some((q) => htmlEstaVazio(q.enunciado))) {
+            throw new Error('O modelo retornou uma questão sem enunciado.');
+          }
+
+          return questoes;
+        }
       });
 
-      const textoJsonLimpo = (response.text || '')
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      const jsonBruto = JSON.parse(textoJsonLimpo);
-      const listaBruta = Array.isArray(jsonBruto) ? jsonBruto : (jsonBruto?.questoes || []);
-
-      const questoesProcessadas = ordenarQuestoesExtraidas(
-        listaBruta.map((q) => processarQuestaoExtraidaIA(q, usarLatexIA))
-      );
+      const questoesProcessadas = response.dados;
+      setModeloSelecionado(response.model);
 
       const questoesComId = questoesProcessadas.map((q) => ({
         ...q,
-        id: crypto.randomUUID()
+        id: crypto.randomUUID(),
+        modeloIA: response.model
       }));
 
       if (usarRecorteImagens) {
@@ -502,11 +522,9 @@ function Dashboard() {
       }
     } catch (erro) {
       console.error('Erro na IA:', erro);
-      if (erro.message && erro.message.includes('503')) {
-        setStatusIA(`O modelo ${modeloSelecionado} está sobrecarregado agora. Escolha outro modelo.`);
-      } else {
-        setStatusIA('Erro ao processar o arquivo. Tente outro modelo ou verifique o console.');
-      }
+      setStatusIA(erro.message || 'Não foi possível processar o arquivo.');
+    } finally {
+      setProcessandoIA(false);
     }
   };
 
@@ -650,7 +668,7 @@ function Dashboard() {
           avaliacaoId: avaliacaoVinculada.id,
           avaliacaoNome: avaliacaoVinculada.nome,
           dataCriacao: new Date(dataBase + i * 50),
-          origem: q.esFormularioManual ? 'manual_lote' : `ia_${modeloSelecionado}_lote`
+          origem: q.esFormularioManual ? 'manual_lote' : `ia_${q.modeloIA || modeloSelecionado}_lote`
         });
         batch.set(novoDocRef, docFormatado);
       });
@@ -725,6 +743,7 @@ function Dashboard() {
               placeholder="Clique para selecionar o arquivo PDF"
               accept="application/pdf"
               value={arquivoPdf}
+              disabled={processandoIA}
               onChange={(file) => {
                 if (file) {
                   setArquivoPdf(file);
@@ -744,10 +763,11 @@ function Dashboard() {
               data={modelosDisponiveis.map((m) => ({ value: m, label: m }))}
               value={modeloSelecionado}
               onChange={(val) => setModeloSelecionado(val || '')}
-              disabled={carregandoModelos}
+              disabled={carregandoModelos || processandoIA}
             />
 
             <Checkbox
+              disabled={processandoIA}
               label="Extrair fórmulas matemáticas em LaTeX (KaTeX)"
               description="Se desmarcado, converte expressões para texto puro limpo (ex: P(d) = 2d + 5)"
               checked={usarLatexIA}
@@ -759,6 +779,7 @@ function Dashboard() {
               description="Se desmarcado, sinaliza as questões com [COLE A IMAGEM AQUI] para inserção manual (Ctrl+V)"
               checked={extrairImagensIA}
               onChange={(e) => setExtrairImagensIA(e.currentTarget.checked)}
+              disabled={processandoIA}
             />
 
             {extrairImagensIA && (
@@ -773,10 +794,10 @@ function Dashboard() {
               color="indigo"
               fullWidth
               onClick={processarComIA}
-              disabled={!arquivoPdf || !modeloSelecionado || statusIA.includes('Aguarde')}
-              loading={statusIA.includes('Aguarde')}
+              disabled={!arquivoPdf || !modeloSelecionado || processandoIA}
+              loading={processandoIA}
             >
-              {statusIA.includes('Aguarde') ? 'Processando...' : 'Extrair com IA'}
+              {processandoIA ? 'Processando...' : 'Extrair com IA'}
             </Button>
 
             {statusIA && <Text size="xs" fw={700} c="indigo">{statusIA}</Text>}
@@ -828,7 +849,7 @@ function Dashboard() {
                 professorId={usuario.uid}
                 avaliacaoId={avaliacaoVinculada?.id || null}
                 avaliacaoNome={avaliacaoVinculada?.nome || null}
-                modeloSelecionado={modeloSelecionado}
+                modeloSelecionado={q.modeloIA || modeloSelecionado}
                 modoRecorteAtivo={modoRecorteAtivo}
                 temArquivoPdf={Boolean(arquivoPdf)}
                 onAbrirRecortePdf={abrirModalRecorte}
