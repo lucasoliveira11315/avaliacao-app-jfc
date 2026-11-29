@@ -169,3 +169,15 @@
     font-size: 0.9rem;
   }
 }
+
+.btn-convidado {
+  margin-top: 12px;
+  background-color: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+
+.btn-convidado:hover {
+  background-color: #e0e7ff;
+  border-color: #a5b4fc;
+}

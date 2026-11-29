@@ -1,7 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { auth } from '../firebase';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { useNavigate } from 'react-router-dom';
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  setPersistence,
+  browserLocalPersistence
+} from 'firebase/auth';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { onSnapshot } from 'firebase/firestore';
+import {
+  configuracaoConvidadosRef,
+  entrarComoConvidado
+} from '../services/convidadosService';
 
 // Importação do logo da escola e dos estilos
 import logoJfc from '../assets/logo-jfc.jpg';
@@ -11,12 +21,40 @@ function Login() {
   const navigate = useNavigate();
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const localizacao = useLocation();
+  const [convidadosHabilitados, setConvidadosHabilitados] = useState(false);
+  const [entrandoConvidado, setEntrandoConvidado] = useState(false);
 
+  useEffect(() => {
+    return onSnapshot(
+      configuracaoConvidadosRef,
+      (snapshot) => {
+        setConvidadosHabilitados(snapshot.data()?.ativo === true);
+      },
+      () => setConvidadosHabilitados(false)
+    );
+  }, []);
+
+  const lidarComConvidado = async () => {
+    setEntrandoConvidado(true);
+    setErro('');
+
+    try {
+      await entrarComoConvidado();
+      navigate('/dashboard');
+    } catch (falha) {
+      console.error('Erro ao entrar como convidado:', falha);
+      setErro(falha.message || 'Não foi possível iniciar a demonstração.');
+    } finally {
+      setEntrandoConvidado(false);
+    }
+  };
   const lidarComLogin = async () => {
     setCarregando(true);
     setErro('');
     const provedor = new GoogleAuthProvider();
     try {
+      await setPersistence(auth, browserLocalPersistence);
       await signInWithPopup(auth, provedor);
       navigate('/dashboard');
     } catch (err) {
@@ -40,10 +78,16 @@ function Login() {
         <p className="system-subtitle">EEMTI Jáder de Figueiredo Correia</p>
 
         <div className="divider"></div>
-
+        {localizacao.state?.aviso && (
+          <p role="status">{localizacao.state.aviso}</p>
+        )}
         {erro && <div className="error-message">{erro}</div>}
 
-        <button onClick={lidarComLogin} disabled={carregando} className="btn-google">
+        <button
+          onClick={lidarComLogin}
+          disabled={carregando || entrandoConvidado}
+          className="btn-google"
+        >
           <svg width="20" height="20" viewBox="0 0 24 24">
             <path
               fill="#4285F4"
@@ -64,6 +108,18 @@ function Login() {
           </svg>
           {carregando ? 'Autenticando...' : 'Entrar com o Google'}
         </button>
+        {convidadosHabilitados && (
+          <button
+            type="button"
+            className="btn-google btn-convidado"
+            disabled={carregando || entrandoConvidado}
+            onClick={lidarComConvidado}
+          >
+            {entrandoConvidado
+              ? 'Preparando sua demonstração...'
+              : 'Entrar como convidado'}
+          </button>
+        )}
 
         <div className="footer-info">
           🔒 Acesso seguro com sua conta institucional ou cadastrada.

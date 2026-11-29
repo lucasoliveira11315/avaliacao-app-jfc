@@ -3,6 +3,7 @@ import { db, auth } from '../firebase';
 import { collection, doc, setDoc, deleteDoc, getDocs, getDoc, updateDoc } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useNavigate } from 'react-router-dom';
+import ConfiguracaoConvidados from '../components/ConfiguracaoConvidados';
 
 export default function GerenciarAcessos() {
   const [usuarioLogado, setUsuarioLogado] = useState(null);
@@ -18,11 +19,11 @@ export default function GerenciarAcessos() {
       if (user) {
         setUsuarioLogado(user);
         const emailUser = user.email ? user.email.toLowerCase() : '';
-        
+
         try {
           const docRef = doc(db, 'professores', emailUser);
           const docSnap = await getDoc(docRef);
-          
+
           if (docSnap.exists() && docSnap.data().role === 'admin') {
             setIsAdmin(true);
             carregarProfessores();
@@ -122,7 +123,7 @@ export default function GerenciarAcessos() {
 
   return (
     <div style={{ maxWidth: '750px', margin: '40px auto', padding: '30px', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', fontFamily: 'sans-serif' }}>
-      
+
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
         <h2 style={{ color: '#4f46e5', margin: 0 }}>🔑 Gerenciamento de Acessos</h2>
         <button onClick={() => navigate('/dashboard')} style={{ padding: '8px 16px', backgroundColor: '#e5e7eb', color: '#374151', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
@@ -152,7 +153,7 @@ export default function GerenciarAcessos() {
           ➕ Liberar Acesso
         </button>
       </form>
-
+      <ConfiguracaoConvidados usuario={usuarioLogado} />
       <h3 style={{ color: '#374151', borderBottom: '2px solid #f3f4f6', paddingBottom: '8px', fontSize: '16px' }}>
         Usuários Cadastrados ({professores.length})
       </h3>

@@ -4,6 +4,7 @@ import { auth, db } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { Container, Stack, Loader, Text } from '@mantine/core';
+import { verificarAcessoConvidado } from '../services/convidadosService';
 
 export default function RotaProtegida({ apenasAdmin = false }) {
   const [statusAuth, setStatusAuth] = useState({
@@ -21,6 +22,18 @@ export default function RotaProtegida({ apenasAdmin = false }) {
       }
 
       try {
+        if (user.isAnonymous) {
+          const autorizado = await verificarAcessoConvidado(user.uid);
+
+          setStatusAuth({
+            carregando: false,
+            autorizado,
+            isAdmin: false,
+            usuario: user
+          });
+
+          return;
+        }
         const emailUser = user.email ? user.email.toLowerCase() : '';
         const docRef = doc(db, 'professores', emailUser);
         const docSnap = await getDoc(docRef);

@@ -2,68 +2,296 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
     function isAutenticado() {
       return request.auth != null;
     }
 
+    function isAnonimo() {
+      return isAutenticado() &&
+        request.auth.token.firebase.sign_in_provider == "anonymous";
+    }
+
+    function emailUsuario() {
+      return request.auth.token.get("email", "").lower();
+    }
+
     function isCadastrado() {
       return isAutenticado() &&
-        exists(/databases/$(database)/documents/professores/$(request.auth.token.email));
+        !isAnonimo() &&
+        emailUsuario() != "" &&
+        exists(
+          /databases/$(database)/documents/professores/$(emailUsuario())
+        );
     }
 
     function isAdmin() {
       return isCadastrado() &&
-        get(/databases/$(database)/documents/professores/$(request.auth.token.email)).data.role == "admin";
+        get(
+          /databases/$(database)/documents/professores/$(emailUsuario())
+        ).data.role == "admin";
     }
 
-    function isProfessor() {
-      return isCadastrado();
+    function dadosSessaoValidos() {
+      let sessao = get(
+        /databases/$(database)/documents/sessoesConvidado/$(request.auth.uid)
+      ).data;
+
+      let config = get(
+        /databases/$(database)/documents/configuracoes/convidados
+      ).data;
+
+      return config.ativo == true &&
+        sessao.versao == config.versao &&
+        sessao.criadaEm + duration.value(6, "h") > request.time;
+    }
+
+    function sessaoVigente() {
+      return isAnonimo() && dadosSessaoValidos();
+    }
+
+    function isEditor() {
+      return isCadastrado() || sessaoVigente();
+    }
+
+    function podeLerDados(professorId) {
+      return (
+        sessaoVigente() &&
+        professorId == request.auth.uid
+      ) || isAdmin() || (
+        !isAnonimo() &&
+        !exists(
+          /databases/$(database)/documents/sessoesConvidado/$(professorId)
+        )
+      );
+    }
+
+    function podeLerAvaliacao(avaliacaoId) {
+      return podeLerDados(
+        get(
+          /databases/$(database)/documents/avaliacoes/$(avaliacaoId)
+        ).data.professorId
+      );
+    }
+
+    function podeLerModelo(avaliacaoId) {
+      return sessaoVigente() &&
+        get(
+          /databases/$(database)/documents/sessoesConvidado/$(request.auth.uid)
+        ).data.pronta == false &&
+        avaliacaoId in get(
+          /databases/$(database)/documents/configuracoes/convidados
+        ).data.avaliacaoIds;
+    }
+
+    function avaliacaoDoConvidado(avaliacaoId) {
+      return get(
+        /databases/$(database)/documents/avaliacoes/$(avaliacaoId)
+      ).data.professorId == request.auth.uid;
+    }
+
+    function vinculoQuestaoValido() {
+      return !isAnonimo() ||
+        request.resource.data.get("avaliacaoId", null) == null ||
+        getAfter(
+          /databases/$(database)/documents/avaliacoes/$(request.resource.data.avaliacaoId)
+        ).data.professorId == request.auth.uid;
+    }
+
+    function sessaoEncerrada(uid) {
+      let sessao = get(
+        /databases/$(database)/documents/sessoesConvidado/$(uid)
+      ).data;
+
+      let config = get(
+        /databases/$(database)/documents/configuracoes/convidados
+      ).data;
+
+      return config.ativo == false ||
+        sessao.versao != config.versao ||
+        sessao.criadaEm + duration.value(6, "h") <= request.time;
+    }
+
+    function podeLimpar(professorId) {
+      return isAdmin() &&
+        exists(
+          /databases/$(database)/documents/sessoesConvidado/$(professorId)
+        ) &&
+        sessaoEncerrada(professorId);
+    }
+
+    function avaliacaoDoAdmin(id) {
+      return id is string &&
+        get(
+          /databases/$(database)/documents/avaliacoes/$(id)
+        ).data.professorId == request.auth.uid;
+    }
+
+    function selecaoValida(ids) {
+      return ids.size() > 0 &&
+        avaliacaoDoAdmin(ids[0]) &&
+        (ids.size() < 2 || avaliacaoDoAdmin(ids[1])) &&
+        (ids.size() < 3 || avaliacaoDoAdmin(ids[2])) &&
+        (ids.size() < 4 || avaliacaoDoAdmin(ids[3])) &&
+        (ids.size() < 5 || avaliacaoDoAdmin(ids[4]));
+    }
+
+    function configuracaoValida() {
+      let dados = request.resource.data;
+
+      return dados.keys().hasOnly([
+          "ativo",
+          "avaliacaoIds",
+          "professorId",
+          "versao",
+          "atualizadoEm"
+        ]) &&
+        dados.ativo is bool &&
+        dados.avaliacaoIds is list &&
+        dados.avaliacaoIds.size() <= 5 &&
+        dados.professorId == request.auth.uid &&
+        dados.versao is int &&
+        dados.atualizadoEm == request.time &&
+        (
+          dados.ativo == false ||
+          selecaoValida(dados.avaliacaoIds)
+        );
+    }
+
+    match /configuracoes/convidados {
+      allow get: if true;
+
+      allow create: if isAdmin() &&
+        configuracaoValida() &&
+        request.resource.data.versao == 1;
+
+      allow update: if isAdmin() &&
+        configuracaoValida() &&
+        request.resource.data.versao == resource.data.versao + 1;
+    }
+
+    match /sessoesConvidado/{uid} {
+      allow get: if isAutenticado() &&
+        (request.auth.uid == uid || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isAnonimo() &&
+        request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly([
+          "versao",
+          "criadaEm",
+          "pronta"
+        ]) &&
+        request.resource.data.pronta == false &&
+        request.resource.data.criadaEm == request.time &&
+        get(
+          /databases/$(database)/documents/configuracoes/convidados
+        ).data.ativo == true &&
+        request.resource.data.versao ==
+          get(
+            /databases/$(database)/documents/configuracoes/convidados
+          ).data.versao;
+
+      allow update: if sessaoVigente() &&
+        request.auth.uid == uid &&
+        resource.data.pronta == false &&
+        request.resource.data.pronta == true &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(["pronta", "expiraEm"]) &&
+        request.resource.data.expiraEm ==
+          resource.data.criadaEm + duration.value(6, "h");
+
+      allow delete: if isAdmin() && sessaoEncerrada(uid);
     }
 
     match /professores/{email} {
       allow read: if isAutenticado() &&
-        (request.auth.token.email == email || isAdmin());
+        (emailUsuario() == email || isAdmin());
 
       allow write: if isAdmin();
     }
 
     match /avaliacoes/{id} {
-      allow read: if true;
+      allow read: if podeLerDados(resource.data.professorId) ||
+        podeLerModelo(id);
 
-      allow create: if isProfessor() &&
+      allow create: if isEditor() &&
         request.resource.data.professorId == request.auth.uid;
 
-      allow update, delete: if isProfessor() &&
-        resource.data.professorId == request.auth.uid;
+      allow update: if isEditor() &&
+        resource.data.professorId == request.auth.uid &&
+        request.resource.data.professorId == resource.data.professorId;
+
+      allow delete: if (
+          isEditor() &&
+          resource.data.professorId == request.auth.uid
+        ) || podeLimpar(resource.data.professorId);
     }
 
     match /questoes/{id} {
-      allow read: if true;
+      allow read: if podeLerDados(resource.data.professorId) ||
+        (
+          resource.data.get("avaliacaoId", null) != null &&
+          (
+            podeLerModelo(resource.data.avaliacaoId) ||
+            podeLerAvaliacao(resource.data.avaliacaoId)
+          )
+        );
 
-      allow create: if isProfessor() &&
-        request.resource.data.professorId == request.auth.uid;
+      allow create: if isEditor() &&
+        request.resource.data.professorId == request.auth.uid &&
+        vinculoQuestaoValido();
 
-      allow update, delete: if isProfessor() &&
-        resource.data.professorId == request.auth.uid;
+      allow update: if isEditor() &&
+        resource.data.professorId == request.auth.uid &&
+        request.resource.data.professorId == resource.data.professorId &&
+        vinculoQuestaoValido();
+
+      allow delete: if (
+          isEditor() &&
+          resource.data.professorId == request.auth.uid
+        ) || podeLimpar(resource.data.professorId);
     }
 
     match /turmas/{id} {
-      allow read: if true;
+      allow read: if podeLerDados(resource.data.professorId);
 
-      allow create: if isProfessor() &&
+      allow create: if isEditor() &&
         request.resource.data.professorId == request.auth.uid;
 
-      allow update, delete: if isProfessor() &&
-        resource.data.professorId == request.auth.uid;
+      allow update: if isEditor() &&
+        resource.data.professorId == request.auth.uid &&
+        request.resource.data.professorId == resource.data.professorId;
+
+      allow delete: if (
+          isEditor() &&
+          resource.data.professorId == request.auth.uid
+        ) || podeLimpar(resource.data.professorId);
     }
 
     match /submissoes/{id} {
-      allow create: if true;
-      allow read: if isProfessor();
+      allow create: if
+        request.resource.data.professorId ==
+          get(
+            /databases/$(database)/documents/avaliacoes/$(request.resource.data.avaliacaoId)
+          ).data.professorId &&
+        podeLerAvaliacao(request.resource.data.avaliacaoId);
 
-      allow update, delete: if isProfessor() &&
-        resource.data.professorId == request.auth.uid;
+            allow read: if isAdmin() ||
+        (
+          (isCadastrado() || sessaoVigente()) &&
+          podeLerAvaliacao(resource.data.avaliacaoId)
+        );
+
+      allow update: if isEditor() &&
+        resource.data.professorId == request.auth.uid &&
+        request.resource.data.professorId == resource.data.professorId &&
+        request.resource.data.avaliacaoId == resource.data.avaliacaoId;
+
+      allow delete: if (
+          isEditor() &&
+          resource.data.professorId == request.auth.uid
+        ) || podeLimpar(resource.data.professorId);
     }
   }
 }

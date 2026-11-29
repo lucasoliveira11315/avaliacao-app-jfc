@@ -13,7 +13,7 @@ import ResultadosProfessor from './pages/ResultadosProfessor';
 import Turmas from './pages/Turmas';
 import GerenciarAcessos from './pages/GerenciarAcessos';
 import RotaProtegida from './components/RotaProtegida';
-
+import MonitorConvidado from './components/MonitorConvidado';
 // Definição do tema da instituição (cores e preferências)
 const theme = createTheme({
   primaryColor: 'indigo',
@@ -24,6 +24,7 @@ function App() {
   return (
     <MantineProvider theme={theme}>
       <Router>
+        <MonitorConvidado />
         <Routes>
           {/* ROTA PÚBLICA: Login dos Professores */}
           <Route path="/" element={<Login />} />
