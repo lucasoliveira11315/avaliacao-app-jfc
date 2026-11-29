@@ -21,6 +21,7 @@ import {
   contarImagensNoHtml,
   aplicarImagemNoEnunciado
 } from '../utils/pdfImagens';
+import ModalGerarQuestoesIA from '../components/ModalGerarQuestoesIA';
 import classes from './Dashboard.module.css';
 
 // ============================================================================
@@ -257,7 +258,11 @@ const CardQuestaoRevisao = memo(function CardQuestaoRevisao({
         avaliacaoId={avaliacaoId}
         avaliacaoNome={avaliacaoNome}
         exigirAvaliacao={true}
-        origem={questao.esFormularioManual ? 'manual' : `ia_${modeloSelecionado}_individual`}
+        origem={questao.origem || (
+          questao.esFormularioManual
+            ? 'manual'
+            : `ia_${modeloSelecionado}_individual`
+        )}
         titulo=""
         textoBotaoSalvar="Salvar no banco"
         onChange={onChange}
@@ -275,6 +280,7 @@ function Dashboard() {
   const navigate = useNavigate();
 
   // Estados da IA
+  const [modalGeracaoAberto, setModalGeracaoAberto] = useState(false);
   const [arquivoPdf, setArquivoPdf] = useState(null);
   const [statusIA, setStatusIA] = useState('');
   const [processandoIA, setProcessandoIA] = useState(false);
@@ -527,7 +533,30 @@ function Dashboard() {
       setProcessandoIA(false);
     }
   };
+  const receberQuestoesGeradas = (novasQuestoes, nomeSugerido) => {
+    if (questoesExtraidas.length === 0) {
+      edicoesQuestoesRef.current = {};
+      setAvaliacaoVinculada(null);
+      setNomeSugeridoPdf(nomeSugerido);
+      setArquivoPdf(null);
+      setModoRecorteAtivo(false);
+      setModalRecorteInfo(null);
+    }
 
+    setQuestoesExtraidas((anteriores) => [
+      ...anteriores,
+      ...novasQuestoes
+    ]);
+
+    requestAnimationFrame(() => {
+      const revisao = document.getElementById('revisao-questoes');
+      revisao?.focus({ preventScroll: true });
+      revisao?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    });
+  };
   const criarAvaliacao = useCallback(async (nomeEscolhido) => {
     try {
       const docRef = await addDoc(collection(db, 'avaliacoes'), {
@@ -668,7 +697,11 @@ function Dashboard() {
           avaliacaoId: avaliacaoVinculada.id,
           avaliacaoNome: avaliacaoVinculada.nome,
           dataCriacao: new Date(dataBase + i * 50),
-          origem: q.esFormularioManual ? 'manual_lote' : `ia_${q.modeloIA || modeloSelecionado}_lote`
+          origem: q.origem || (
+            q.esFormularioManual
+              ? 'manual_lote'
+              : `ia_${q.modeloIA || modeloSelecionado}_lote`
+          )
         });
         batch.set(novoDocRef, docFormatado);
       });
@@ -728,7 +761,7 @@ function Dashboard() {
         Olá, <strong>{usuario?.displayName || usuario?.email}</strong>.
       </Text>
 
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+      <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="lg">
         <Paper
           radius="md"
           withBorder
@@ -807,17 +840,53 @@ function Dashboard() {
         <Paper
           radius="md"
           withBorder
+          bg="grape.0"
+          className={`${classes.painel} ${classes.painelIA}`}
+        >
+          <Stack gap="sm">
+            <Title order={2} size="h4" c="grape.9">
+              ✨ Criar com IA
+            </Title>
+
+            <Text size="sm" c="dimmed">
+              Defina o conteúdo e gere questões inéditas para revisar.
+              Você também pode copiar o prompt e usar outra IA.
+            </Text>
+
+            <Button
+              color="grape"
+              fullWidth
+              disabled={processandoIA}
+              onClick={() => setModalGeracaoAberto(true)}
+            >
+              Configurar questões
+            </Button>
+          </Stack>
+        </Paper>
+        <Paper
+          radius="md"
+          withBorder
           bg="gray.0"
-          className={classes.painel}
+          className={`${classes.painel} ${classes.painelManual}`}
         >
           <FormularioQuestao
             professorId={usuario.uid}
           />
         </Paper>
       </SimpleGrid>
+      <ModalGerarQuestoesIA
+        opened={modalGeracaoAberto}
+        onClose={() => setModalGeracaoAberto(false)}
+        modelos={modelosDisponiveis}
+        modelo={modeloSelecionado}
+        onModeloChange={setModeloSelecionado}
+        onReceberQuestoes={receberQuestoesGeradas}
+      />
 
       {questoesExtraidas.length > 0 && (
         <Paper
+          id="revisao-questoes"
+          tabIndex={-1}
           mt="xl"
           radius="md"
           withBorder
@@ -850,8 +919,8 @@ function Dashboard() {
                 avaliacaoId={avaliacaoVinculada?.id || null}
                 avaliacaoNome={avaliacaoVinculada?.nome || null}
                 modeloSelecionado={q.modeloIA || modeloSelecionado}
-                modoRecorteAtivo={modoRecorteAtivo}
-                temArquivoPdf={Boolean(arquivoPdf)}
+                modoRecorteAtivo={modoRecorteAtivo && q.fonte !== 'geracao_ia'}
+                temArquivoPdf={Boolean(arquivoPdf) && q.fonte !== 'geracao_ia'}
                 onAbrirRecortePdf={abrirModalRecorte}
                 onAdicionarAbaixo={adicionarQuestaoEmBranco}
                 onRemover={removerQuestaoExtraida}

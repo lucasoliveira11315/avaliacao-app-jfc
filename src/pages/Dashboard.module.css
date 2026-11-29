@@ -101,3 +101,10 @@
     gap: 12px;
   }
 }
+
+/* Preserva espaço para o editor manual na faixa intermediária. */
+@media (width >= $mantine-breakpoint-md) and (width < $mantine-breakpoint-lg) {
+  .painelManual {
+    grid-column: 1 / -1;
+  }
+}

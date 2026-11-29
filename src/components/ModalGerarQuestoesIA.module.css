@@ -1,0 +1,31 @@
+.formulario,
+.campos {
+  min-width: 0;
+}
+
+.campos {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.acoes button {
+  min-height: 44px;
+  height: auto;
+  padding-block: 10px;
+}
+
+.acoes :global(.mantine-Button-label) {
+  white-space: normal;
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .formulario :global(.mantine-Input-input) {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .formulario {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
