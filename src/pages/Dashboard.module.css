@@ -129,3 +129,37 @@
     grid-column: auto;
   }
 }
+
+.pagina .gradeCriacao .acaoCriacao {
+  width: 100%;
+  min-height: 36px;
+  height: auto;
+  padding-block: 7px;
+  font-size: 14px;
+}
+
+.pagina .gradeCriacao .acaoCriacao :global(.mantine-Button-label) {
+  white-space: normal;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.999em) {
+  .pagina .gradeCriacao .acaoCriacao {
+    width: 100%;
+    min-height: 44px;
+    padding-block: 11px;
+  }
+}
+.gradeCriacao > .painelIA {
+  display: flex;
+  flex-direction: column;
+}
+
+.conteudoPdf {
+  flex: 1;
+}
+
+.conteudoPdf .acaoCriacao {
+  margin-top: auto;
+}

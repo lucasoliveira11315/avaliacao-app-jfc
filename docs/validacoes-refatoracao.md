@@ -2,7 +2,7 @@
 
 Critérios para os testes automatizados dos componentes e das operações do Banco de Questões. Implementar e executar os testes quando o usuário solicitar. As validações funcionais manuais relatadas na conversa não representam execução automatizada destes cenários.
 
-Situação da automação: execução dos 224 cenários abaixo pendente de registro. As etapas de responsividade 1 a 7 foram aplicadas e o usuário autorizou prosseguir após validações manuais. Gerenciamento de acessos ficou por último. Resultados e relatório compartilhado estão em revisão: a primeira correção funcional foi relatada como funcionando; a adaptação das tabelas móveis foi relatada como funcionando. A entrada Mantine e o QR opcional no modal estão propostos, ainda pendentes de aplicação. Lint e compilação do CSS em memória não equivalem a testes de comportamento.
+Situação da automação: execução dos 229 cenários abaixo pendente de registro. As etapas de responsividade 1 a 7 foram aplicadas e o usuário autorizou prosseguir após validações manuais. Gerenciamento de acessos ficou por último. Resultados e relatório compartilhado estão em revisão: a primeira correção funcional foi relatada como funcionando; a adaptação das tabelas móveis foi relatada como funcionando. A entrada Mantine e o QR opcional no modal foram aplicados, com funcionamento informado pelo usuário. A padronização dos botões principais do Dashboard está proposta, ainda pendente de aplicação. Lint e compilação do CSS em memória não equivalem a testes de comportamento.
 
 ## ModalCompartilhar
 
@@ -406,6 +406,18 @@ Nova proposta em substituição ao QR na entrada do aluno. A biblioteca qrcode.r
 | RQ06 | Preservar cópia existente, confirmação de sucesso e orientação manual se a API rejeitar. Conferir canal de teste e produção sem fixar domínio; testar leitura por outro aparelho usando endereço alcançável, não localhost do computador. |
 | RQ07 | Durante gravação bloquear checkbox de QR junto com os demais campos; preservar C07 e C08, erro, rascunho, prevenção de envios repetidos e bloqueios de fechamento. Salvar as configurações originais não depende de exibir QR. |
 | RQ08 | Alternar QR com campos preenchidos e redimensionar preserva datas, modo de acesso, limites e flags. Conferir Cancelar, X, Escape quando permitido, validação numérica, foco e rolagem em 320, 360, 390, 767, 768 e 1280 px. Nenhum cenário é aprovado apenas pelo lint. |
+
+## Responsividade: botões principais do Dashboard
+
+Proposta revisada para os botões principais do Dashboard: largura total dos campos e ações de IA no rodapé, substituindo o limite de 320 px e a centralização por margens. A aplicação e a validação visual pelo usuário permanecem pendentes; JSX passou no lint em memória sem erros ou avisos e CSS compilou sem avisos.
+
+| ID | Comportamento esperado |
+| --- | --- |
+| RP01 | Nos três botões, ocupar 100% da largura dos respectivos campos, com fonte de 14 px, linha de 20 px e altura mínima desktop de 36 px. Abaixo de 48em, usar altura mínima de 44 px. Texto que precisar de mais linhas pode ampliar a altura sem corte. Substitui a proposta anterior de limite de 320 px e centralização por margens. |
+| RP02 | Passar classes opcionais apenas às ações principais da geração e do formulário manual; preservar os tamanhos de outros botões, usos no Banco e cards de revisão. O seletor de Dashboard prevalece sobre padding e min-height existentes sem !important. |
+| RP03 | Conferir 320, 360, 390, 767, 768, 992, 1280 e 1600 px, inclusive painel manual ocupando mais colunas, texto ampliado, carregamento e bloqueios. Nos cartões de IA, o conteúdo preenche o espaço livre e a ação fica no rodapé; em uma coluna, o cartão acompanha a altura natural do conteúdo, sem altura fixa ou posição absoluta. |
+| RP04 | Extrair, gerar e salvar mantêm handlers, validações, prevenção de envios repetidos e resultados. A organização visual não altera persistência, modelo de IA ou grade dos painéis. Os estados de processamento e erro continuam visíveis. |
+| RP05 | Na extração, status fica antes do botão; na geração, mensagens de processamento e erro ficam antes do fieldset e aviso de Gemini indisponível antes da ação. Alternar modo, abrir opções do Accordion e gerar erro preserva os campos e os bloqueios; nenhum aviso abaixo do botão desloca sua posição no rodapé dos cartões de IA. |
 
 ## Orientações para implementar os testes
 

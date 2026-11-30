@@ -770,7 +770,7 @@ function Dashboard() {
         >
           <Title order={2} size="h4" mb="md" c="indigo.9">🤖 Importar Prova (PDF)</Title>
 
-          <Stack gap="md">
+          <Stack gap="md" className={classes.conteudoPdf}>
             <FileInput
               label="Selecione a Prova em PDF"
               placeholder="Clique para selecionar o arquivo PDF"
@@ -823,7 +823,15 @@ function Dashboard() {
               </Alert>
             )}
 
+            {statusIA && (
+              <Text size="xs" fw={700} c="indigo">
+                {statusIA}
+              </Text>
+            )}
+
             <Button
+
+              className={classes.acaoCriacao}
               color="indigo"
               fullWidth
               onClick={processarComIA}
@@ -848,6 +856,7 @@ function Dashboard() {
           </Title>
 
           <FormularioGeracaoIA
+            classNameBotaoGerar={classes.acaoCriacao}
             modelos={modelosDisponiveis}
             modelo={modeloSelecionado}
             onModeloChange={setModeloSelecionado}
@@ -864,6 +873,7 @@ function Dashboard() {
         >
           <FormularioQuestao
             professorId={usuario.uid}
+            classNameBotaoSalvar={classes.acaoCriacao}
           />
         </Paper>
       </div>

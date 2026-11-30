@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Accordion,
-  Alert,
-  Autocomplete,
-  Box,
-  Button,
-  Checkbox,
-  FileInput,
-  Group,
-  NumberInput,
-  Select,
-  Stack,
-  Text,
-  Textarea,
-  TextInput,
-  SegmentedControl
+    Accordion,
+    Alert,
+    Autocomplete,
+    Box,
+    Button,
+    Checkbox,
+    FileInput,
+    Group,
+    NumberInput,
+    Select,
+    Stack,
+    Text,
+    Textarea,
+    TextInput,
+    SegmentedControl
 } from '@mantine/core';
 import {
     criarPromptQuestoes,
@@ -37,7 +37,8 @@ export default function FormularioGeracaoIA({
     onModeloChange,
     onReceberQuestoes,
     bloqueado = false,
-    onProcessandoChange
+    onProcessandoChange,
+    classNameBotaoGerar
 }) {
     const [modo, setModo] = useState('gemini');
     const [p, setP] = useState({
@@ -200,7 +201,17 @@ export default function FormularioGeracaoIA({
                         : 'Copie o prompt, gere os arquivos na outra IA e importe o JSON se quiser revisar aqui.'}
                 </Text>
             </Stack>
+            {processando && (
+                <Text size="sm" role="status">
+                    {status}
+                </Text>
+            )}
 
+            {mensagem && (
+                <Alert color={mensagem.cor} role="status">
+                    {mensagem.texto}
+                </Alert>
+            )}
             <Box
                 component="fieldset"
                 disabled={processando || bloqueado}
@@ -385,7 +396,7 @@ export default function FormularioGeracaoIA({
                     </Accordion>
 
                     {modo === 'gemini' ? (
-                        <Stack gap="sm">
+                        <Stack gap="sm" className={classes.gemini}>
                             <Select
                                 label="Modelo Gemini"
                                 data={modelos}
@@ -396,8 +407,16 @@ export default function FormularioGeracaoIA({
                                 onChange={(v) => onModeloChange(v || '')}
                             />
 
-                            <Box className={classes.acoes}>
+                            {modelos.length === 0 && (
+                                <Text size="xs" c="dimmed">
+                                    O Gemini está indisponível. Você pode selecionar
+                                    “Usar outra IA”.
+                                </Text>
+                            )}
+
+                            <Box className={`${classes.acoes} ${classes.acoesGemini}`}>
                                 <Button
+                                    className={classNameBotaoGerar}
                                     fullWidth
                                     color="grape"
                                     loading={processando}
@@ -407,13 +426,6 @@ export default function FormularioGeracaoIA({
                                     Gerar questões com Gemini
                                 </Button>
                             </Box>
-
-                            {modelos.length === 0 && (
-                                <Text size="xs" c="dimmed">
-                                    O Gemini está indisponível. Você pode selecionar
-                                    “Usar outra IA”.
-                                </Text>
-                            )}
                         </Stack>
                     ) : (
                         <Stack gap="sm">
@@ -468,18 +480,6 @@ export default function FormularioGeracaoIA({
                     )}
                 </Stack>
             </Box>
-
-            {processando && (
-                <Text size="sm" role="status">
-                    {status}
-                </Text>
-            )}
-
-            {mensagem && (
-                <Alert color={mensagem.cor} role="status">
-                    {mensagem.texto}
-                </Alert>
-            )}
 
             {modo === 'externa' && promptManual && (
                 <Textarea

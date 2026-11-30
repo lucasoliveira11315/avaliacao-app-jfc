@@ -27,7 +27,8 @@ function FormularioQuestao({
   onAdicionarAbaixo,
   onRemover,
   titulo = '✍️ Inserção Manual',
-  textoBotaoSalvar = 'Salvar Questão Individualmente'
+  textoBotaoSalvar = 'Salvar Questão',
+  classNameBotaoSalvar
 }) {
   const theme = useMantineTheme();
   const modalTelaCheia = useMediaQuery(`(width < ${theme.breakpoints.sm})`);
@@ -291,8 +292,8 @@ function FormularioQuestao({
               label="Tipo de Questão"
             >
               <Group mt="xs">
-                <Radio value="multipla" label="🔘 Múltipla Escolha" />
-                <Radio value="discursiva" label="✏️ Subjetiva" />
+                <Radio value="multipla" label=" Múltipla Escolha" />
+                <Radio value="discursiva" label=" Subjetiva" />
               </Group>
             </Radio.Group>
 
@@ -436,6 +437,7 @@ function FormularioQuestao({
 
             <Group mt="sm" gap="sm" className={classes.acoes}>
               <Button
+                className={classNameBotaoSalvar}
                 type="submit"
                 color="green"
                 loading={carregando}
